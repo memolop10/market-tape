@@ -1,0 +1,44 @@
+# Las cuatro comprobaciones que el proyecto presume en público: lint, tipos,
+# pruebas y que el sitio compile. Corren en un solo job porque comparten la
+# misma instalación de dependencias y tardan menos juntas que repartidas.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Un push nuevo sobre la misma rama cancela el anterior: el resultado viejo
+  # ya no interesa.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - run: npm run typecheck
+
+      # `--passWithNoTests` solo mientras `src/` no tenga ningún `*.test.ts`:
+      # sin el flag, Vitest sale con error y la CI quedaría roja desde el primer
+      # commit. Se quita en la fase 4, cuando las pruebas del almacén y del
+      # buffer existan y su ausencia sí sea un fallo.
+      - run: npm test -- --passWithNoTests
+
+      - run: npm run build

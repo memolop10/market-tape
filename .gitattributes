@@ -1,0 +1,5 @@
+# El proyecto se escribe en Windows y se compila en Linux (CI y Netlify):
+# normalizar a LF evita que un cambio de una línea aparezca como el archivo
+# entero reescrito.
+* text=auto eol=lf
+*.svg text eol=lf

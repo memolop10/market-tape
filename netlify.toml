@@ -1,0 +1,23 @@
+# El sitio es front puro: Netlify solo compila y sirve `dist/`. No hay
+# funciones ni variables de entorno porque los streams de Binance son públicos
+# y la conexión sale del navegador de quien abre el enlace.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Una sola página: cualquier ruta devuelve el index y el enrutado ocurre en el
+# navegador.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    # Los nombres de `dist/assets` llevan hash, así que el contenido nunca
+    # cambia bajo la misma URL.
+    Cache-Control = "public, max-age=31536000, immutable"
