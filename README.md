@@ -101,9 +101,8 @@ node scripts/sondeo-binance.mjs 200 trade   # mide el caudal real de los streams
 node scripts/sondeo-binance.mjs 200 depth   # el montaje que llega a ~1.000 msg/s
 ```
 
-Node 22. El alias `@/` apunta a `src/`. `npm test` falla mientras no exista
-ningún archivo `*.test.ts(x)` en `src/`: es el comportamiento correcto de
-Vitest, no un fallo de configuración.
+Node 22. El alias `@/` apunta a `src/`. Las pruebas viven junto a lo que
+prueban.
 
 ## Stack
 

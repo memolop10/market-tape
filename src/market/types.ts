@@ -1,0 +1,129 @@
+/**
+ * El dominio del caudal: lo que ve la interfaz.
+ *
+ * Lo que llega por el cable vive en `binance/wire.ts` y no sale de ahí. La
+ * frontera importa: es el único sitio donde el texto de Binance se convierte en
+ * número, y hacerlo dos veces —o hacerlo tarde, en la celda— es exactamente el
+ * coste por cuadro que este proyecto existe para evitar.
+ */
+
+/** Símbolo tal y como lo nombra Binance, en mayúsculas: `BTCUSDT`. */
+export type SymbolId = string
+
+/**
+ * El estado completo de un instrumento, ya en números.
+ *
+ * No guarda la variación de 24 h: se deriva de `last` y `open`. `miniTicker` no
+ * la manda —no existe la clave `P`— y guardar un campo calculado obligaría a
+ * recalcularlo en cada parche para que no se desincronice.
+ */
+export type Quote = {
+  symbol: SymbolId
+  last: number
+  /** Apertura de la ventana móvil de 24 h, el otro término de la variación. */
+  open: number
+  high: number
+  low: number
+  /** Volumen en la moneda base. */
+  volume: number
+  /** Volumen en moneda de cotización: es por lo que se ordena la tabla. */
+  quoteVolume: number
+  /**
+   * El precio anterior, solo para el parpadeo de la celda.
+   *
+   * Lo guarda el almacén porque ahí ya está a mano. Si lo recordara la celda,
+   * necesitaría un render para enterarse del precio nuevo y otro para comparar.
+   */
+  previous: number
+  /** Hora del evento que dejó esta cotización, en ms. Decide la frescura. */
+  updatedAt: number
+}
+
+/**
+ * Lo que un mensaje cambia de una cotización, no la cotización entera.
+ *
+ * `@trade` solo trae precio y hora; `!miniTicker@arr` trae el resto. Por eso
+ * todo es opcional menos el símbolo: el almacén funde el parche sobre lo que ya
+ * tenía de la foto REST.
+ */
+export type QuotePatch = {
+  symbol: SymbolId
+  last?: number
+  open?: number
+  high?: number
+  low?: number
+  volume?: number
+  quoteVolume?: number
+  updatedAt: number
+}
+
+/** Una operación individual, para la cinta de la fila abierta. */
+export type Trade = {
+  symbol: SymbolId
+  price: number
+  quantity: number
+  /** Hora de la operación, no del evento: Binance manda las dos y no coinciden. */
+  tradedAt: number
+  /**
+   * `true` si quien compró estaba en el libro, es decir, si la agresión fue de
+   * venta. Es lo que pinta la operación de rojo o de verde.
+   */
+  buyerIsMaker: boolean
+}
+
+/** Lo que un mensaje del stream resulta ser, ya clasificado. */
+export type StreamEvent =
+  | { type: 'quotes'; patches: QuotePatch[] }
+  | { type: 'trade'; trade: Trade }
+  /** Respuesta a un `SUBSCRIBE`: no es dato, pero confirma que el lote entró. */
+  | { type: 'control'; subscriptions?: readonly string[] }
+
+/** De dónde vienen los precios. Kraken entra en la fase 3, como respaldo. */
+export type FeedSource = 'binance' | 'kraken'
+
+export type ConnectionPhase =
+  | 'connecting'
+  /** Hay stream y llegan mensajes. */
+  | 'live'
+  /** Se cayó y la espera creciente está en marcha. */
+  | 'reconnecting'
+  /** Se agotaron los intentos o el país bloquea la fuente. */
+  | 'offline'
+
+/**
+ * Lo que la interfaz necesita para no mentir sobre la frescura del dato.
+ *
+ * `lastMessageAt` es el campo que de verdad importa: un stream «conectado» que
+ * lleva treinta segundos mudo enseña precios viejos, y eso hay que decirlo.
+ */
+export type ConnectionState = {
+  phase: ConnectionPhase
+  source: FeedSource
+  lastMessageAt: number | null
+  /** Intento en curso de la espera creciente; 0 cuando la conexión está sana. */
+  attempt: number
+  /** Cuándo toca el próximo intento, para poder contarlo en pantalla. */
+  retryAt: number | null
+}
+
+export type SortKey = 'symbol' | 'last' | 'changePercent' | 'quoteVolume'
+
+export type SortDirection = 'asc' | 'desc'
+
+export type Sort = {
+  key: SortKey
+  direction: SortDirection
+}
+
+/**
+ * Lo que la persona escribió en el filtro, ya normalizado.
+ *
+ * Vive aquí y no en React porque el índice ordenado se recalcula dentro del
+ * mismo vaciado del buffer, y necesita el filtro en ese momento.
+ */
+export type Filter = {
+  /** Texto en mayúsculas, sin espacios: se compara contra el símbolo. */
+  query: string
+  /** Solo pares contra esta moneda de cotización. `null` = todos. */
+  quoteAsset: string | null
+}

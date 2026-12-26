@@ -28,10 +28,10 @@ node scripts/sondeo-binance.mjs 200 trade   # mide el caudal real de los streams
 Node 22. El alias `@/` apunta a `src/`. La CI de GitHub Actions corre esas
 mismas cuatro comprobaciones en cada push y cada PR contra `main`.
 
-`npm test` falla mientras no exista ningún archivo `*.test.ts(x)` en `src/`: es
-el comportamiento correcto de Vitest, no un fallo de configuración. Por eso la
-CI pasa `--passWithNoTests`; ese flag se quita en la fase 4, cuando las pruebas
-existan y su ausencia sí sea un fallo.
+Las pruebas van junto a lo que prueban (`format.test.ts` al lado de
+`format.ts`), como en el portafolio. Si `src/` se quedara sin ningún
+`*.test.ts(x)`, Vitest sale con error: es correcto, y la CI lo trata como
+fallo.
 
 ## La idea entera, en un párrafo
 
@@ -52,6 +52,35 @@ Hay dos estados y no se mezclan:
 | Qué es | Precios: último, 24 h, volumen, rango | Filtro, orden, fila abierta, estado de la conexión |
 | Cada cuánto cambia | Cientos por segundo | Unas veces por minuto, cuando una persona actúa |
 | Dónde vive | Almacén externo, fuera de React | `useState` normal |
+
+## Mapa del código
+
+Casi todo son contratos: tipos e interfaces con el porqué de cada frontera, sin
+cuerpo. La fase 1 rellena los cuerpos **en su sitio**, sin mover archivos. No hay
+stubs que lancen excepciones porque `noUnusedParameters` y
+`@typescript-eslint/no-unused-vars` están activos: un stub con parámetros sin
+usar rompe tipos y lint a la vez.
+
+| Archivo | Qué es |
+| --- | --- |
+| `market/types.ts` | El dominio: `Quote`, `QuotePatch`, `Trade`, `ConnectionState`, `Sort`, `Filter` |
+| `market/binance/wire.ts` | Lo que llega por el cable, con las claves de una letra. No sale de `binance/` |
+| `market/binance/endpoints.ts` | URLs, nombres de stream y los topes de Binance. **Implementado** |
+| `market/binance/schema.ts` | El Zod de la foto REST, único sitio que valida. **Implementado** |
+| `market/binance/snapshot.ts` | La foto y el resync: de texto validado a `Quote[]` |
+| `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar |
+| `market/binance/socket.ts` | El transporte de Binance: lotes de `SUBSCRIBE`, espera creciente |
+| `market/transport.ts` | La interfaz que permite meter Kraken en la fase 3 sin tocar el almacén |
+| `market/buffer.ts` | Acumula por símbolo y vacía una vez por cuadro |
+| `market/store.ts` | El almacén externo: suscripción por clave. Es el proyecto |
+| `market/sort.ts` | El índice filtrado y ordenado, recalculado dentro del vaciado |
+| `market/feed.ts` | El cableado de todo lo anterior y el interruptor de `?render=full` |
+| `lib/virtual.ts` | La ventana visible: una división y un `translateY` |
+| `lib/format.ts` | Precios, porcentajes y volúmenes, con los `Intl` cacheados. **Implementado** |
+| `config.ts` | Las perillas con su porqué: alto de fila, margen, caudal, presupuesto |
+
+Los componentes y los `hooks` llegan con la fase 1: encima de estos contratos
+son tres líneas cada uno, y escribirlos ahora sería adivinar.
 
 ## Reglas de este repo
 

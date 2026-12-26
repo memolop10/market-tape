@@ -1,0 +1,60 @@
+/**
+ * Las perillas del proyecto, en un sitio y con su porqué.
+ *
+ * Están aquí y no repartidas por el código porque la fase 4 las mueve para
+ * medir: un número mágico dentro de un componente no se puede comparar consigo
+ * mismo.
+ */
+
+/**
+ * Alto de fila en píxeles.
+ *
+ * Fijo a propósito: con alto fijo, saber qué filas se ven es una división y un
+ * `translateY`. Con alto variable haría falta medir cada fila, que es justo la
+ * razón por la que existen las librerías de virtualización que aquí sobran.
+ */
+export const ROW_HEIGHT = 28
+
+/**
+ * Filas de más que se pintan por arriba y por abajo del hueco visible.
+ *
+ * Sin margen, un scroll rápido enseña blanco durante un cuadro; con demasiado,
+ * se paga render de filas que nadie ve. Tres es lo que suele bastar a 60 Hz.
+ */
+export const OVERSCAN_ROWS = 3
+
+/**
+ * Cuántos pares líquidos se suscriben al arrancar.
+ *
+ * Medido: 200 streams `@trade` dan ~130 actualizaciones por segundo de mediana;
+ * 200 de `@depth@100ms`, unas mil. El tope de Binance son 1.024 por conexión.
+ */
+export const WARM_STREAMS = 200
+
+/** Presupuesto por cuadro a 60 Hz. La fase 4 mide contra esto, no contra «rápido». */
+export const FRAME_BUDGET_MS = 16
+
+/**
+ * Cuánto dura el parpadeo de una celda al cambiar de precio.
+ *
+ * Más largo y los parpadeos se solapan con el mercado movido, y la tabla pasa de
+ * informar a marear. `prefers-reduced-motion` lo apaga entero; el color se
+ * queda, porque el color es el dato.
+ */
+export const FLASH_MS = 400
+
+/** Cuántas operaciones guarda la cinta de la fila abierta. */
+export const TRADE_HISTORY = 50
+
+/**
+ * El modo de pintado, que viene de la URL.
+ *
+ * `full` es la versión de fuerza bruta —un render por mensaje— conservada para
+ * poder enseñar el antes en vivo. No es código muerto: es la prueba.
+ */
+export type RenderMode = 'tuned' | 'full'
+
+export const DEFAULT_RENDER_MODE: RenderMode = 'tuned'
+
+/** El parámetro que lo cambia: `?render=full`. */
+export const RENDER_MODE_PARAM = 'render'

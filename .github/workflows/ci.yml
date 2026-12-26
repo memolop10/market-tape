@@ -35,10 +35,8 @@ jobs:
 
       - run: npm run typecheck
 
-      # `--passWithNoTests` solo mientras `src/` no tenga ningún `*.test.ts`:
-      # sin el flag, Vitest sale con error y la CI quedaría roja desde el primer
-      # commit. Se quita en la fase 4, cuando las pruebas del almacén y del
-      # buffer existan y su ausencia sí sea un fallo.
-      - run: npm test -- --passWithNoTests
+      # Sin `--passWithNoTests` a propósito: desde que existe la primera prueba,
+      # quedarse sin ninguna es un fallo y no una fase temprana.
+      - run: npm test
 
       - run: npm run build
