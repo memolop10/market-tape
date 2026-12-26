@@ -79,8 +79,36 @@ usar rompe tipos y lint a la vez.
 | `lib/format.ts` | Precios, porcentajes y volúmenes, con los `Intl` cacheados. **Implementado** |
 | `config.ts` | Las perillas con su porqué: alto de fila, margen, caudal, presupuesto |
 
-Los componentes y los `hooks` llegan con la fase 1: encima de estos contratos
-son tres líneas cada uno, y escribirlos ahora sería adivinar.
+Del lado de React, el reparto responde a una sola decisión: **la celda se
+suscribe, la fila no.** `getSnapshot` devuelve un número, así que la celda del
+volumen compara su número y no renderiza cuando lo único que se movió fue el
+precio. Suscribir la fila renderizaría sus cinco celdas en cada llegada.
+
+| Archivo | Qué es | Se suscribe a |
+| --- | --- | --- |
+| `components/MarketProvider.tsx` | Donde React toca el caudal. Un feed por aplicación, aunque `StrictMode` monte dos veces | — |
+| `components/QuoteCell.tsx` | **El único componente suscrito al caudal** | Un campo de un símbolo |
+| `components/TapeRow.tsx` | Fila tonta con `memo`: no sabe su precio | — |
+| `components/TapeTable.tsx` | Contenedor con scroll y ventana visible | El índice |
+| `components/TapeHeader.tsx` | Columnas y orden, con `aria-sort` | — |
+| `components/FilterBar.tsx` | Filtro y moneda de cotización, sin rebote | — |
+| `components/ConnectionBadge.tsx` | Vivo, mudo, reconectando o caído. Nunca miente | El estado de conexión |
+| `components/TableStatus.tsx` | Cargando, sin resultados o sin fuente. Sin maniquíes | — |
+| `components/StatsPanel.tsx` | Las cifras de la fase 4, a 1 Hz | Las estadísticas |
+| `components/SymbolDetail.tsx` | Ficha del instrumento; pide y **suelta** suscripciones | — |
+| `components/TradeTape.tsx` | La cinta de operaciones: lo único que no coalesce | Las operaciones |
+| `hooks/useMarketStore.ts` | El almacén desde el contexto | — |
+| `hooks/useQuoteField.ts` | El `useSyncExternalStore` de la celda | Un campo |
+| `hooks/useVisibleIndex.ts` | El orden ya filtrado | El índice |
+| `hooks/useVirtualWindow.ts` | Convierte el scroll en un render por cuadro | — |
+| `hooks/useConnectionState.ts` | Estado de conexión y frescura, con un solo reloj | — |
+| `hooks/useStoreStats.ts` | Las cifras, a 1 Hz | Las estadísticas |
+| `hooks/useTrades.ts` | Las operaciones del símbolo abierto | Las operaciones |
+| `hooks/useRowNavigation.ts` | Teclado sobre una tabla virtualizada | — |
+
+Lo que no existe y es a propósito: `Sparkline` y `DepthLadder` son dibujo puro de
+la fase 5, la primera que se recorta, y sus props dependen de decisiones que esa
+fase todavía no ha tomado.
 
 ## Reglas de este repo
 
