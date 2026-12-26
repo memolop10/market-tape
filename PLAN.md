@@ -77,7 +77,7 @@ memoria. Lo que había aquí antes no era correcto; lo que sigue sí.
 
 | Para qué | Fuente | Qué entrega |
 | --- | --- | --- |
-| Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | El universo completo: **3.779 símbolos**, 804 en USDT, 741 con operaciones en las últimas 24 h. **1,9 MB** sin filtrar |
+| Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | El universo completo: **3.779 símbolos** y **1,9 MB** sin filtrar. Con precio de verdad hay **3.167**: los otros 612 son pares retirados que llegan con todo a cero. En USDT, 741 |
 | Refresco de la tabla | `wss://stream.binance.com:9443/ws/!miniTicker@arr` | Un paquete **por segundo** con los símbolos que se movieron: **~54 por paquete**, ~41 actualizaciones/s, 435 símbolos distintos en 30 s |
 | El caudal de verdad | `wss://stream.binance.com:9443/ws/<símbolo>@trade` | Cada operación individual, **sin límite de frecuencia**. BTCUSDT ~15/s, ETHUSDT ~10/s, XRPUSDT ~0,7/s |
 | Profundidad y caudal a demanda | `<símbolo>@depth@100ms` | **~4,9 mensajes/s por símbolo**, sostenidos |

@@ -50,7 +50,7 @@ Todo verificado contra la API en vivo, no citado de memoria:
 
 | Para qué | Fuente | Qué entrega |
 | --- | --- | --- |
-| Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | El universo completo: 3.779 símbolos, 804 en USDT, 1,9 MB |
+| Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | 3.779 símbolos y 1,9 MB; 3.167 con precio de verdad, 741 de ellos en USDT |
 | Refresco de la tabla | `wss://stream.binance.com:9443/ws/!miniTicker@arr` | Un paquete por segundo con los símbolos que se movieron: ~54 por paquete, ~41 actualizaciones/s |
 | El caudal de verdad | `<símbolo>@trade` | Cada operación individual, sin límite de frecuencia. BTCUSDT ~15/s, ETHUSDT ~10/s |
 | Profundidad | `<símbolo>@depth@100ms` | ~4,9 mensajes/s por símbolo, sostenidos |

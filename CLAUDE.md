@@ -67,7 +67,7 @@ usar rompe tipos y lint a la vez.
 | `market/binance/wire.ts` | Lo que llega por el cable, con las claves de una letra. No sale de `binance/` |
 | `market/binance/endpoints.ts` | URLs, nombres de stream y los topes de Binance. **Implementado** |
 | `market/binance/schema.ts` | El Zod de la foto REST, único sitio que valida. **Implementado** |
-| `market/binance/snapshot.ts` | La foto y el resync: de texto validado a `Quote[]` |
+| `market/binance/snapshot.ts` | La foto y el resync: de texto validado a `Quote[]`. **Implementado** |
 | `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar |
 | `market/binance/socket.ts` | El transporte de Binance: lotes de `SUBSCRIBE`, espera creciente |
 | `market/transport.ts` | La interfaz que permite meter Kraken en la fase 3 sin tocar el almacén |
@@ -149,6 +149,12 @@ fase todavía no ha tomado.
   por segundo y React 19 agrupa los `setState` del mismo tick: la versión
   ingenua lo aguanta. Las cifras medidas de cada montaje están en el PLAN; la
   palanca que llega a mil por segundo es `@depth@100ms`, no `@trade`.
+- **De los 3.779 símbolos de la foto, 612 vienen con todo a cero** —pares
+  retirados como BCCBTC, con `count` en 0 y un `closeTime` de hace días—.
+  `quoteFromTicker` los descarta: un cero no es un precio bajo, es la ausencia de
+  precio. Quedan 3.167, de los cuales 741 son pares USDT. Consecuencia: el
+  almacén recibirá parches del stream de símbolos que no están en la foto y
+  tiene que ignorarlos sin romperse.
 - **Topes de Binance:** 1.024 streams por conexión y 5 mensajes entrantes por
   segundo. Las suscripciones van en pocos lotes grandes, nunca una por símbolo.
 - En la terminal, el `!` de `!miniTicker@arr` tiene significado en bash: la URL
