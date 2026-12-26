@@ -1,25 +1,111 @@
 /**
- * El parseo del camino caliente. Pendiente de la fase 1.
+ * El parseo del camino caliente.
  *
  * Esta es la función que corre cientos de veces por segundo, así que es la que
  * no puede permitirse ni validación, ni copias intermedias, ni excepciones como
  * control de flujo: un mensaje que no se reconoce devuelve `null` y se tira.
  *
- * `Number()` sobre el texto de Binance, y la variación de 24 h calculada
- * `(c - o) / o` porque `miniTicker` no la manda.
+ * Da por hecho el endpoint `/ws` con `SUBSCRIBE`, donde los mensajes llegan
+ * desnudos. Si alguien cambia a `/stream?streams=`, cada mensaje viene envuelto
+ * en `{ stream, data }` y aquí **todo devolvería `null` sin un solo error**: la
+ * pantalla se quedaría quieta y el socket conectado. Es el fallo más caro de
+ * depurar de todo el proyecto, y por eso está escrito aquí.
  */
 
 import type { QuotePatch, StreamEvent, Trade } from '@/market/types'
 import type { WireMiniTicker, WireTrade } from '@/market/binance/wire'
 
 /**
+ * `Number()` y no `parseFloat()`: es más rápido y más estricto.
+ *
+ * El precio de aceptar un campo ausente es que `Number(undefined)` es `NaN` y
+ * `Number('')` es 0, y aquí nadie lo va a comprobar. Es la contrapartida
+ * consciente de no validar el stream: la forma se garantiza en la foto REST, que
+ * sí pasa por Zod, y un cambio de formato de Binance se vería allí.
+ */
+export type PatchFromMiniTicker = (wire: WireMiniTicker) => QuotePatch
+
+export const patchFromMiniTicker: PatchFromMiniTicker = (wire) => ({
+  symbol: wire.s,
+  last: Number(wire.c),
+  open: Number(wire.o),
+  high: Number(wire.h),
+  low: Number(wire.l),
+  volume: Number(wire.v),
+  quoteVolume: Number(wire.q),
+  updatedAt: wire.E,
+})
+
+/**
+ * De la operación cruda a la del dominio.
+ *
+ * `T` y no `E`: Binance manda la hora de la operación y la del evento por
+ * separado, y la que importa en una cinta de operaciones es cuándo se cruzó, no
+ * cuándo lo contó el servidor.
+ */
+export type TradeFromWire = (wire: WireTrade) => Trade
+
+export const tradeFromWire: TradeFromWire = (wire) => ({
+  symbol: wire.s,
+  price: Number(wire.p),
+  quantity: Number(wire.q),
+  tradedAt: wire.T,
+  buyerIsMaker: wire.m,
+})
+
+/**
  * De texto del socket a evento del dominio.
  *
  * Recibe la cadena y no un objeto ya parseado porque el `JSON.parse` es parte
  * del coste que la fase 4 mide: esconderlo arriba falsearía la comparación.
+ *
+ * Una operación también mueve el último precio de la tabla, pero esa traducción
+ * no se hace aquí: el parseo dice qué llegó, y es el feed quien decide que una
+ * operación se convierte además en un parche de precio. Mezclarlo obligaría a
+ * esta función a devolver dos cosas por mensaje.
  */
 export type ParseMessage = (data: string) => StreamEvent | null
 
-export type PatchFromMiniTicker = (wire: WireMiniTicker) => QuotePatch
+export const parseMessage: ParseMessage = (data) => {
+  let message: unknown
+  try {
+    message = JSON.parse(data)
+  } catch {
+    // Un mensaje truncado no puede tumbar el socket: se tira y el siguiente
+    // llega en milisegundos.
+    return null
+  }
 
-export type TradeFromWire = (wire: WireTrade) => Trade
+  // El array suelto es `!miniTicker@arr`. Se distingue por la forma y no por un
+  // campo porque es lo único que Binance manda sin envoltorio ni nombre.
+  if (Array.isArray(message)) {
+    const patches: QuotePatch[] = new Array(message.length)
+    for (let i = 0; i < message.length; i++) {
+      patches[i] = patchFromMiniTicker(message[i] as WireMiniTicker)
+    }
+    return { type: 'quotes', patches }
+  }
+
+  if (typeof message !== 'object' || message === null) return null
+
+  const event = message as { e?: string; result?: readonly string[] | null }
+
+  if (event.e === 'trade') {
+    return { type: 'trade', trade: tradeFromWire(message as WireTrade) }
+  }
+
+  // Respuesta a `SUBSCRIBE`: `result` es `null` cuando salió bien y un array
+  // cuando se preguntó por las suscripciones. Que exista la clave es la señal.
+  if ('result' in event) {
+    return {
+      type: 'control',
+      subscriptions: event.result ?? undefined,
+    }
+  }
+
+  // `depthUpdate` cae aquí hasta la fase 5. Ojo con la fase 4: si el caudal de
+  // mil mensajes por segundo se arma con `@depth@100ms` y este parseo los tira
+  // en la primera comparación, la medición estaría contando mensajes que el
+  // proyecto no procesa, y eso no sería una demostración sino un truco.
+  return null
+}

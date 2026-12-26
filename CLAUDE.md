@@ -68,7 +68,7 @@ usar rompe tipos y lint a la vez.
 | `market/binance/endpoints.ts` | URLs, nombres de stream y los topes de Binance. **Implementado** |
 | `market/binance/schema.ts` | El Zod de la foto REST, único sitio que valida. **Implementado** |
 | `market/binance/snapshot.ts` | La foto y el resync: de texto validado a `Quote[]`. **Implementado** |
-| `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar |
+| `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar. **Implementado** |
 | `market/binance/socket.ts` | El transporte de Binance: lotes de `SUBSCRIBE`, espera creciente |
 | `market/transport.ts` | La interfaz que permite meter Kraken en la fase 3 sin tocar el almacén |
 | `market/buffer.ts` | Acumula por símbolo y vacía una vez por cuadro |
@@ -155,6 +155,10 @@ fase todavía no ha tomado.
   precio. Quedan 3.167, de los cuales 741 son pares USDT. Consecuencia: el
   almacén recibirá parches del stream de símbolos que no están en la foto y
   tiene que ignorarlos sin romperse.
+- **El parseo da por hecho el endpoint `/ws` con `SUBSCRIBE`.** Con
+  `/stream?streams=` cada mensaje viene envuelto en `{ stream, data }` y
+  `parseMessage` devolvería `null` para todo **sin un solo error**: pantalla
+  quieta y socket conectado. Hay una prueba que fija ese comportamiento.
 - **Topes de Binance:** 1.024 streams por conexión y 5 mensajes entrantes por
   segundo. Las suscripciones van en pocos lotes grandes, nunca una por símbolo.
 - En la terminal, el `!` de `!miniTicker@arr` tiene significado en bash: la URL
