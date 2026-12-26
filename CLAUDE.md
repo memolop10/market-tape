@@ -8,8 +8,9 @@ Quinto proyecto del portafolio de Guillermo López Vargas
 El plan completo —decisiones, fases y pendientes— está en [PLAN.md](./PLAN.md);
 léelo antes de proponer nada.
 
-Estado actual: **solo andamiaje**. No hay código del proyecto todavía;
-`src/App.tsx` es un marcador de posición.
+Estado actual: **fase 0 cerrada, sin código de producto**. El andamiaje, la CI,
+el `netlify.toml` y la verificación de los endpoints están hechos; `src/App.tsx`
+sigue siendo un marcador de posición. Lo siguiente es la fase 1, la tubería.
 
 ## Órdenes
 
@@ -20,18 +21,24 @@ npm run lint        # eslint
 npm run typecheck   # tsc -b
 npm test            # vitest, una pasada
 npm run test:watch
+
+node scripts/sondeo-binance.mjs 200 trade   # mide el caudal real de los streams
 ```
 
-Node 22. El alias `@/` apunta a `src/`.
+Node 22. El alias `@/` apunta a `src/`. La CI de GitHub Actions corre esas
+mismas cuatro comprobaciones en cada push y cada PR contra `main`.
 
-`npm test` falla mientras no exista ningún archivo `*.test.ts(x)` en `src/`:
-es el comportamiento correcto de Vitest, no un fallo de configuración.
+`npm test` falla mientras no exista ningún archivo `*.test.ts(x)` en `src/`: es
+el comportamiento correcto de Vitest, no un fallo de configuración. Por eso la
+CI pasa `--passWithNoTests`; ese flag se quita en la fase 4, cuando las pruebas
+existan y su ausencia sí sea un fallo.
 
 ## La idea entera, en un párrafo
 
-Entran del orden de mil precios por segundo. La versión que escribe casi todo el
-mundo los mete en el estado de React y llama a `setState` por mensaje, con lo
-que cada precio provoca un render que recorre las diez mil filas para descubrir
+Entran cientos de precios por segundo —mil largos cuando se suman las
+suscripciones de profundidad—. La versión que escribe casi todo el mundo los
+mete en el estado de React y llama a `setState` por mensaje, con lo que cada
+precio provoca un render que recorre los casi cuatro mil símbolos para descubrir
 que cambió una celda. Aquí los precios **no entran en React**: se acumulan en un
 buffer que se vacía una vez por cuadro contra un almacén externo, y cada celda se
 suscribe a su propia clave con `useSyncExternalStore`. Cuando llega el precio de
@@ -43,7 +50,7 @@ Hay dos estados y no se mezclan:
 | | El caudal | La interfaz |
 | --- | --- | --- |
 | Qué es | Precios: último, 24 h, volumen, rango | Filtro, orden, fila abierta, estado de la conexión |
-| Cada cuánto cambia | ~1.000 por segundo | Unas veces por minuto, cuando una persona actúa |
+| Cada cuánto cambia | Cientos por segundo | Unas veces por minuto, cuando una persona actúa |
 | Dónde vive | Almacén externo, fuera de React | `useState` normal |
 
 ## Reglas de este repo
@@ -71,15 +78,24 @@ Hay dos estados y no se mezclan:
   en canary. Por eso el andamiaje de Vite venía con oxlint; se cambió a ESLint
   para tener `exhaustive-deps`, que es la regla donde este proyecto se rompe en
   silencio, y por consistencia con el portafolio.
-- **`!ticker@arr` llega una vez por segundo con mil símbolos dentro**, no mil
-  veces por segundo: Binance lo limita a 1000 ms. React 19 agrupa los `setState`
-  del mismo tick, así que ese stream en solitario no basta para demostrar el
-  problema. El caudal honesto suma varias suscripciones `@trade`, que no están
-  limitadas.
-- En la terminal, el `!` de `!ticker@arr` tiene significado en bash: la URL va
-  entre comillas simples.
-- Los endpoints y los nombres de campo de Binance del PLAN están **citados de
-  memoria**. Confírmalos en la documentación antes de escribir el almacén.
+- **`!ticker@arr` no entrega datos. No lo uses.** Binance acepta la suscripción
+  (`{"result":null}`, y el stream sale en `LIST_SUBSCRIPTIONS`) y después no
+  manda un solo paquete; comprobado 30 s en tres hosts. `!bookTicker` igual. El
+  único agregado vivo es **`!miniTicker@arr`**, un paquete por segundo con unos
+  54 símbolos y **sin la variación de 24 h**: no hay `P`, se calcula
+  `(c - o) / o`.
+- **El REST y el stream no traen la misma forma.** El stream usa claves de una
+  letra (`s`, `c`, `o`, `h`, `l`, `v`, `q`) y el REST nombres largos
+  (`lastPrice`, `priceChangePercent`, `openPrice`). Cada fuente lleva su propio
+  normalizador. En las dos, los valores llegan como texto.
+- **Un solo stream no hace caudal.** `!miniTicker@arr` son ~41 actualizaciones
+  por segundo y React 19 agrupa los `setState` del mismo tick: la versión
+  ingenua lo aguanta. Las cifras medidas de cada montaje están en el PLAN; la
+  palanca que llega a mil por segundo es `@depth@100ms`, no `@trade`.
+- **Topes de Binance:** 1.024 streams por conexión y 5 mensajes entrantes por
+  segundo. Las suscripciones van en pocos lotes grandes, nunca una por símbolo.
+- En la terminal, el `!` de `!miniTicker@arr` tiene significado en bash: la URL
+  va entre comillas simples.
 - Binance está bloqueado en algunos países, EE. UU. entre ellos. Como el sitio es
   front puro, la conexión sale del navegador de quien lo abre: hace falta el
   respaldo de Kraken y un estado de «sin conexión» que no parezca roto.

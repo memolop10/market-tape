@@ -72,29 +72,63 @@ diferencia en vivo.
 
 ## De dónde salen los datos
 
-| Para qué | Endpoint | Qué entrega |
+Verificado contra la API en vivo el 25 de diciembre de 2026, no citado de
+memoria. Lo que había aquí antes no era correcto; lo que sigue sí.
+
+| Para qué | Fuente | Qué entrega |
 | --- | --- | --- |
-| La tabla entera | `wss://stream.binance.com:9443/ws/!ticker@arr` | Un paquete **por segundo** con todos los pares que se movieron —entre 800 y 1.300—, cada uno con último precio, variación de 24 h, volumen y rango |
-| La fila abierta | `wss://stream.binance.com:9443/ws/btcusdt@trade` | Cada operación individual del par seleccionado, decenas de veces por segundo. **Sin límite de frecuencia** |
-| Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | El estado completo por REST: al cargar, para no arrancar con la tabla vacía, y al reconectar, para tapar el hueco |
+| Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | El universo completo: **3.779 símbolos**, 804 en USDT, 741 con operaciones en las últimas 24 h. **1,9 MB** sin filtrar |
+| Refresco de la tabla | `wss://stream.binance.com:9443/ws/!miniTicker@arr` | Un paquete **por segundo** con los símbolos que se movieron: **~54 por paquete**, ~41 actualizaciones/s, 435 símbolos distintos en 30 s |
+| El caudal de verdad | `wss://stream.binance.com:9443/ws/<símbolo>@trade` | Cada operación individual, **sin límite de frecuencia**. BTCUSDT ~15/s, ETHUSDT ~10/s, XRPUSDT ~0,7/s |
+| Profundidad y caudal a demanda | `<símbolo>@depth@100ms` | **~4,9 mensajes/s por símbolo**, sostenidos |
 
-Los campos llegan con claves de una letra y **todos como texto**: `s` símbolo,
-`c` último precio, `P` variación de 24 h en %, `h`/`l` máximo y mínimo, `v`
-volumen. La conversión a número ocurre en el camino caliente.
+Los campos del stream llegan con claves de una letra y **todos como texto**: `s`
+símbolo, `c` último precio, `o` apertura de 24 h, `h`/`l` máximo y mínimo, `v`
+volumen, `q` volumen en moneda de cotización. El REST entrega **los mismos datos
+con nombres largos** —`lastPrice`, `priceChangePercent`, `highPrice`,
+`openPrice`—, así que son dos formas distintas y cada fuente necesita su propio
+normalizador, no uno compartido.
 
-En la terminal, el `!` de `!ticker@arr` tiene significado en bash: la URL va
+`miniTicker` **no trae la variación de 24 h**: no hay `P`. Se calcula
+`(c - o) / o` en el camino caliente, igual que el resto de conversiones a
+número.
+
+En la terminal, el `!` de `!miniTicker@arr` tiene significado en bash: la URL va
 entre comillas simples.
+
+### El stream que la documentación promete y no existe
+
+`!ticker@arr` **acepta la suscripción y no entrega un solo paquete.** Binance
+responde `{"result":null}`, el stream aparece en `LIST_SUBSCRIPTIONS`, y
+después: nada. Comprobado 30 s en `stream.binance.com:9443`, en `:443` y en
+`data-stream.binance.vision`, con `!miniTicker@arr` entregando 1 paquete/s por
+la misma conexión —así que no es el país, ni la conexión, ni el cliente: es el
+stream. `!bookTicker` se comporta igual. Los agregados de todo el mercado están
+retirados salvo `!miniTicker@arr`; el `@ticker` individual sí responde, 1/s.
 
 ### El matiz que cambia el diseño
 
-`!ticker@arr` **no llega mil veces por segundo: llega una vez por segundo con
-mil símbolos dentro.** Binance lo limita a 1000 ms. Como React 19 agrupa los
-`setState` del mismo tick, la versión ingenua sobreviviría razonablemente bien a
-ese stream en solitario, y alguien técnico lo notará.
+La tabla no puede alimentarse de un único stream agregado, porque el único que
+queda vivo entrega ~41 actualizaciones por segundo y React 19 agrupa los
+`setState` del mismo tick: la versión ingenua sobreviviría a eso sin despeinarse,
+y alguien técnico lo notará.
 
-Por eso el caudal honesto es **`!ticker@arr` para la tabla más varias
-suscripciones `@trade` abiertas a la vez**, que no están limitadas. La fase 1
-tiene que abrir las dos cosas, no solo la primera.
+El caudal honesto se arma sumando suscripciones, que es lo que de verdad
+dimensiona el buffer. Medido:
+
+| Montaje | Actualizaciones de precio por segundo |
+| --- | --- |
+| Solo `!miniTicker@arr` | ~41 |
+| 5 `@trade` de pares líquidos | ~30 |
+| `!miniTicker@arr` + 200 `@trade` | mediana **131**, p95 **321**, pico **372** |
+| `@depth@100ms` × 200 símbolos | **~1.000**, sostenidas |
+
+De ahí salen dos consecuencias para el código. La primera: el tope de Binance es
+de **1.024 streams por conexión** y **5 mensajes entrantes por segundo**, así que
+las suscripciones van en pocos lotes grandes, no una por símbolo. La segunda: si
+el titular del proyecto es «mil por segundo», la palanca que lo sostiene es
+`@depth@100ms`, no `@trade` —y eso sube la profundidad de mercado de la fase 5 a
+una pieza que conviene tener antes, aunque sea sin pintar.
 
 ### Por qué cripto y no acciones
 
@@ -109,19 +143,23 @@ acciones gratis; por eso no sirven aquí.
 El orden importa: cada fase deja algo que ya se puede enseñar, así el proyecto
 es publicable aunque se pare a la mitad.
 
-- [ ] **Fase 0 — Andamiaje.** Hecho: Vite + React 19 + TS, Tailwind v4, ESLint,
-      Vitest con jsdom, alias `@/`, scripts. Queda: repo en GitHub, sitio en
-      Netlify y CI en GitHub Actions.
-- [ ] **Fase 1 — La tubería.** Conexión a `!ticker@arr` *y* a un par de streams
-      `@trade`, foto inicial por REST, buffer vaciado por
+- [x] **Fase 0 — Andamiaje.** Vite + React 19 + TS, Tailwind v4, ESLint, Vitest
+      con jsdom, alias `@/`, scripts. Repo en GitHub, CI en GitHub Actions
+      —lint, tipos, pruebas y build—, `netlify.toml` y los cuatro endpoints
+      verificados contra la API en vivo. **Queda una cosa, y es manual:**
+      conectar el repo en el panel de Netlify, como los otros cuatro
+      proyectos.
+- [ ] **Fase 1 — La tubería.** Conexión a `!miniTicker@arr` *y* a un puñado de
+      streams `@trade`, foto inicial por REST, buffer vaciado por
       `requestAnimationFrame`, almacén externo y una tabla corta de treinta
-      filas. Sin virtualizar todavía.
+      filas. Sin virtualizar todavía. Dos normalizadores desde el primer día,
+      uno por fuente, porque el REST y el stream no traen la misma forma.
       *Queda enseñable: precios reales moviéndose en pantalla.*
 - [ ] **Fase 2 — La tabla larga.** Virtualización propia sobre alto de fila
       fijo, suscripción por clave en cada celda, filtro instantáneo y orden por
       columna.
-      *Queda enseñable: mil quinientos pares con scroll fluido. Aquí deja de ser
-      un demo.*
+      *Queda enseñable: los 804 pares en USDT con scroll fluido. Aquí deja de
+      ser un demo.*
 - [ ] **Fase 3 — La realidad.** Reconexión con espera creciente, resync por REST
       al volver, respaldo de Kraken y el estado de la conexión visible.
       *Queda enseñable: apagas el wifi y el tablero se comporta.*
@@ -130,7 +168,10 @@ es publicable aunque se pare a la mitad.
       del almacén, del buffer y del cálculo de la ventana visible.
       *Queda enseñable: los números que respaldan la palabra «rendimiento».*
 - [ ] **Fase 5 — El detalle.** Ficha del instrumento con el stream `@trade`,
-      sparkline y profundidad de mercado.
+      sparkline y profundidad de mercado. La profundidad conviene adelantarla:
+      `@depth@100ms` es la única palanca medida que lleva el caudal a mil
+      mensajes por segundo, así que la fase 4 la necesita para tener algo que
+      medir.
       *Es lo primero que se recorta si el tiempo aprieta.*
 - [ ] **Fase 6 — El portafolio.** Quitar el Pokédex de
       `src/data/projects.ts`, añadir la tarjeta nueva con los cuatro
@@ -155,20 +196,28 @@ cumple lo suyo:
 
 ## Antes de escribir código
 
-- [ ] Confirmar los tres endpoints y los nombres de campo en la documentación de
-      Binance: están citados de memoria y cambian.
-- [ ] Abrir el stream en la consola del navegador y mirar un mensaje real de
-      `!ticker@arr` antes de diseñar el almacén.
-- [ ] Comprobar desde qué países responde Binance, para saber si el respaldo de
-      Kraken es la fase 3 o la fase 1.
-- [ ] Medir el intervalo real de `@trade` en un par líquido, para dimensionar el
-      buffer con un número y no con una suposición.
+Hecho, con los resultados repartidos por el documento:
+
+- [x] **Confirmar los tres endpoints y los nombres de campo.** Uno de los tres
+      no entrega datos y los nombres eran otros. Ver «De dónde salen los datos».
+- [x] **Mirar un mensaje real antes de diseñar el almacén.** Hecho desde Node
+      con `WebSocket`, que es más rápido de iterar que la consola del navegador.
+- [x] **Comprobar desde qué países responde Binance.** Desde México responden
+      tanto el REST como el stream, sin clave y sin bloqueo. El respaldo de
+      Kraken se queda en la fase 3; no hace falta adelantarlo.
+- [x] **Medir el intervalo real de `@trade`.** Entre 0,7 y 15 mensajes por
+      segundo según el par. El buffer se dimensiona con la tabla de «El matiz
+      que cambia el diseño», no con una suposición.
+
+Las cuatro se midieron con `scripts/sondeo-binance.mjs`, que queda en el repo:
+Binance ya retiró dos streams sin tocar su documentación, así que estas cifras
+hay que poder rehacerlas y no solo citarlas.
 
 ## Decisiones abiertas
 
 - **Ordenar por precio.** El filtro y el orden producen una lista derivada que
   depende de los precios; si se ordena por volumen o por variación de 24 h, el
-  orden de las 2.500 filas cambia con cada paquete y la tormenta vuelve por la
+  orden de las 3.779 filas cambia con cada paquete y la tormenta vuelve por la
   puerta de atrás. Propuesta: el índice ordenado se recalcula **dentro del mismo
   `flush`**, una vez por cuadro, y vive en el almacén junto a los precios, no en
   React. La tabla se suscribe a «el orden cambió» como una clave más.
