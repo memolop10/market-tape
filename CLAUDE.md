@@ -71,7 +71,7 @@ usar rompe tipos y lint a la vez.
 | `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar. **Implementado** |
 | `market/binance/socket.ts` | El transporte de Binance: lotes de `SUBSCRIBE`, espera creciente |
 | `market/transport.ts` | La interfaz que permite meter Kraken en la fase 3 sin tocar el almacén |
-| `market/buffer.ts` | Acumula por símbolo y vacía una vez por cuadro |
+| `market/buffer.ts` | Acumula por símbolo y vacía una vez por cuadro. **Implementado** |
 | `market/store.ts` | El almacén externo: suscripción por clave. Es el proyecto |
 | `market/sort.ts` | El índice filtrado y ordenado, recalculado dentro del vaciado |
 | `market/feed.ts` | El cableado de todo lo anterior y el interruptor de `?render=full` |
