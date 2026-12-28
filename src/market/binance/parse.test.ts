@@ -84,6 +84,8 @@ describe('parseMessage con @trade', () => {
     expect(parseMessage(TRADE)).toEqual({
       type: 'trade',
       trade: {
+        // `t`: es la clave de la lista en React, así que no se descarta.
+        id: 4619126526,
         symbol: 'ETHUSDT',
         price: 1589.02,
         quantity: 0.0033,
@@ -120,13 +122,39 @@ describe('parseMessage con respuestas de control', () => {
   })
 })
 
-describe('parseMessage con lo que no entiende', () => {
-  // Hasta la fase 5. Está probado para que el día que deje de devolver `null`
-  // sea una decisión y no un descubrimiento.
-  it('tira la profundidad del libro', () => {
-    expect(parseMessage(DEPTH_UPDATE)).toBeNull()
+/**
+ * La profundidad, que llegó con la fase 5 y es el único stream cuyo mensaje no
+ * se puede fundir con el anterior: cada uno depende del que vino antes.
+ */
+describe('parseMessage con @depth@100ms', () => {
+  it('convierte los escalones y conserva los identificadores de secuencia', () => {
+    expect(parseMessage(DEPTH_UPDATE)).toEqual({
+      type: 'depth',
+      update: {
+        symbol: 'BTCUSDT',
+        // `U` y `u`: sin ellos no hay forma de saber si el mensaje encaja con
+        // la foto REST, y el libro se desviaría del real sin dar un error.
+        firstId: 1,
+        lastId: 2,
+        bids: [{ price: 48986, quantity: 1.5 }],
+        asks: [{ price: 48987, quantity: 2 }],
+      },
+    })
   })
 
+  // Cantidad cero no es un escalón vacío: es un escalón que desaparece. Aquí
+  // solo se traduce; quien lo borra es el libro.
+  it('deja pasar el cero, que es una orden de borrado', () => {
+    const event = parseMessage(
+      `{"e":"depthUpdate","E":1,"s":"BTCUSDT","U":3,"u":4,"b":[["48986.00","0"]],"a":[]}`,
+    )
+    if (event?.type !== 'depth') throw new Error('se esperaba profundidad')
+
+    expect(event.update.bids).toEqual([{ price: 48986, quantity: 0 }])
+  })
+})
+
+describe('parseMessage con lo que no entiende', () => {
   // Un mensaje truncado no puede tumbar el socket.
   it('no lanza con JSON roto', () => {
     expect(parseMessage('{"e":"trade","s":')).toBeNull()

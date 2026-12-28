@@ -13,13 +13,23 @@
  * tiene este proyecto sobre el coste de pintar.
  */
 
+import { BOOK_LEVELS } from '@/market/binance/endpoints'
 import { WARM_STREAMS } from '@/config'
+import { applyDepthUpdate, createLocalBook, topOfBook, type LocalBook } from '@/market/book'
 import { createFlushScheduler, createUpdateBuffer } from '@/market/buffer'
 import { createQuoteStore, type QuoteStore } from '@/market/store'
+import type { FetchBook } from '@/market/binance/depth'
 import type { FetchHistory } from '@/market/binance/history'
 import type { FetchSnapshot } from '@/market/binance/snapshot'
-import type { Subscriptions, Transport, Unsubscribe } from '@/market/transport'
-import type { ConnectionState, Quote, StreamEvent } from '@/market/types'
+import type { Transport, Unsubscribe } from '@/market/transport'
+import type {
+  ConnectionState,
+  DepthUpdate,
+  OrderBook,
+  Quote,
+  StreamEvent,
+  SymbolId,
+} from '@/market/types'
 
 export type Feed = {
   readonly store: QuoteStore
@@ -33,7 +43,26 @@ export type Feed = {
   readonly applyMode: ApplyMode
   start(): Promise<void>
   stop(): void
-  setSubscriptions(next: Subscriptions): void
+  /**
+   * Abre o cierra el detalle de un símbolo: `null` lo cierra.
+   *
+   * Esto es **pedir y soltar suscripciones**, que es lo que la fase 5 tenía que
+   * demostrar. Al abrir, el símbolo entra en `trades` y en `depth`; al cerrar,
+   * sale. No se llama al transporte con un juego de suscripciones cualquiera
+   * —por eso no hay un `setSubscriptions` público—: el feed es dueño del juego
+   * entero y lo recalcula, porque los 200 pares calientes y el símbolo abierto
+   * conviven, y dejar que la interfaz mandara el juego completo significaría
+   * que un descuido suyo apagaría el caudal de la tabla.
+   *
+   * El tope de Binance son 1.024 streams por conexión: abrir veinte fichas sin
+   * soltar nada llegaría a él en una sesión larga, y el fallo aparecería media
+   * hora después de su causa.
+   */
+  setDetailSymbol(symbol: SymbolId | null): void
+
+  /** El libro del símbolo abierto, o `null` si no hay o aún no llegó la foto. */
+  getBook(): OrderBook | null
+  subscribeBook(listener: () => void): Unsubscribe
   /**
    * Vuelve a intentarlo desde la primera fuente.
    *
@@ -108,6 +137,13 @@ export type FeedSourceConfig = {
    * recuadro vacío cuando el respaldo está al mando.
    */
   fetchHistory?: FetchHistory
+  /**
+   * La foto del libro, cuando la fuente la sirve.
+   *
+   * Sin ella no hay escalera: el stream de profundidad manda diferencias y una
+   * diferencia sin punto de partida no es un libro.
+   */
+  fetchBook?: FetchBook
   /** Contra qué cotiza esta fuente: USDT en Binance, USD en Kraken. */
   quoteAsset: string
   /** Si abre streams de operaciones de los pares más líquidos. */
@@ -166,7 +202,48 @@ export const createFeed: CreateFeed = ({
 }) => {
   const buffer = createUpdateBuffer()
 
+  /**
+   * Aplica al libro lo que llegó en este cuadro.
+   *
+   * Dentro del vaciado y no en la llegada: así la pausa congela también la
+   * escalera —un tablero «congelado» con el libro moviéndose sería la misma
+   * mentira que la insignia promete no contar— y así se ordena una vez por
+   * cuadro en vez de diez veces por segundo.
+   */
+  function flushDepth() {
+    if (pendingDepth.length === 0) return
+    if (!localBook) return
+
+    let changed = false
+    let gap = false
+    for (const update of pendingDepth) {
+      if (update.symbol !== localBook.symbol) continue
+      const result = applyDepthUpdate(localBook, update)
+      if (result === 'applied') changed = true
+      if (result === 'gap') gap = true
+    }
+    pendingDepth = []
+
+    if (gap) {
+      // La secuencia se rompió: el libro ya no es de fiar y se pide otra foto.
+      // Tirar y repetir es la única salida honesta, porque un libro con un
+      // hueco no da error: da precios que no existen.
+      const symbol = localBook.symbol
+      localBook = null
+      bookView = null
+      notifyBook()
+      void loadBook(symbol)
+      return
+    }
+
+    if (changed) {
+      bookView = topOfBook(localBook, BOOK_LEVELS)
+      notifyBook()
+    }
+  }
+
   const flush = () => {
+    flushDepth()
     const batch = buffer.drain()
     if (batch.patches.size === 0 && batch.trades.length === 0) return
     store.applyUpdates(batch)
@@ -194,6 +271,106 @@ export const createFeed: CreateFeed = ({
 
   let paused = false
   const pauseListeners = new Set<(paused: boolean) => void>()
+
+  /**
+   * Los pares calientes y el símbolo abierto, que son las dos razones por las
+   * que hay suscripciones.
+   *
+   * Se guardan por separado y el juego completo se recalcula: si se guardara
+   * solo el resultado, cerrar una ficha obligaría a adivinar qué parte era suya
+   * y qué parte era el caudal de la tabla.
+   */
+  let warmSymbols: readonly SymbolId[] = []
+  let detailSymbol: SymbolId | null = null
+
+  /** El libro local del símbolo abierto, con su control de secuencia. */
+  let localBook: LocalBook | null = null
+  /** Lo que se publica hacia fuera: objeto nuevo por cuadro, comparable. */
+  let bookView: OrderBook | null = null
+  /**
+   * Los mensajes de profundidad que llegaron antes que la foto REST.
+   *
+   * El socket ya entrega mientras la foto viaja, así que sin guardarlos el
+   * libro arrancaría con un hueco y nadie lo notaría hasta ver un spread
+   * negativo.
+   */
+  let pendingDepth: DepthUpdate[] = []
+  let loadingBook = false
+  const bookListeners = new Set<() => void>()
+
+  function notifyBook() {
+    for (const listener of bookListeners) listener()
+  }
+
+  /**
+   * El juego de suscripciones entero, recalculado.
+   *
+   * Los pares calientes mueven el caudal de la tabla; el símbolo abierto añade
+   * su profundidad y, si no estaba ya caliente, sus operaciones. Cerrar la
+   * ficha vuelve a llamar aquí y el transporte manda el `UNSUBSCRIBE` de lo que
+   * sobra: así es como se sueltan.
+   */
+  function pushSubscriptions() {
+    if (!active) return
+
+    if (!active.warmTrades) {
+      // El respaldo solo atiende la tabla: no tiene streams por símbolo.
+      active.transport.setSubscriptions({
+        allTickers: true,
+        trades: [],
+        book: [],
+        depth: [],
+      })
+      return
+    }
+
+    const trades =
+      detailSymbol && !warmSymbols.includes(detailSymbol)
+        ? [...warmSymbols, detailSymbol]
+        : warmSymbols
+
+    active.transport.setSubscriptions({
+      allTickers: true,
+      trades,
+      book: warmSymbols,
+      depth: detailSymbol ? [detailSymbol] : [],
+    })
+  }
+
+  /**
+   * Pide la foto del libro y empalma con ella lo que ya había llegado.
+   *
+   * También es lo que se llama cuando la secuencia se rompe: un hueco no se
+   * puede remendar, solo se puede volver a empezar.
+   */
+  async function loadBook(symbol: SymbolId) {
+    if (!active?.fetchBook || loadingBook) return
+    loadingBook = true
+    try {
+      const snapshot = await active.fetchBook(symbol)
+      // Mientras la foto viajaba pudo cerrarse la ficha o abrirse otra fila:
+      // sembrar aquí pintaría el libro de un símbolo bajo el título de otro.
+      if (stopped || detailSymbol !== symbol) return
+
+      const book = createLocalBook(symbol, snapshot)
+      for (const update of pendingDepth) {
+        if (update.symbol === symbol) applyDepthUpdate(book, update)
+      }
+      pendingDepth = []
+      localBook = book
+      bookView = topOfBook(book, BOOK_LEVELS)
+      notifyBook()
+    } catch {
+      // Sin libro, la escalera lo dice. Inventar uno a medias sería peor.
+      if (detailSymbol === symbol) {
+        localBook = null
+        bookView = null
+        notifyBook()
+      }
+    } finally {
+      loadingBook = false
+    }
+  }
 
   /**
    * La foto que llegó durante la pausa, si llegó alguna.
@@ -263,6 +440,18 @@ export const createFeed: CreateFeed = ({
     // la tabla se quedaría vacía para siempre.
     if (event.type === 'snapshot') {
       applySnapshot(event.quotes)
+      return
+    }
+
+    if (event.type === 'depth') {
+      // Solo el símbolo abierto: tras cerrar una ficha puede llegar algún
+      // mensaje suelto antes de que el `UNSUBSCRIBE` surta efecto, y
+      // acumularlo dejaría memoria viva de algo que ya nadie mira.
+      if (event.update.symbol !== detailSymbol) return
+      pendingDepth.push(event.update)
+      if (paused) return
+      if (applyMode === 'immediate') flush()
+      else scheduler.request()
       return
     }
 
@@ -422,23 +611,19 @@ export const createFeed: CreateFeed = ({
     // la conexión en verde, que es la peor combinación posible.
     store.setFilter({ query: '', quoteAsset: source.quoteAsset })
 
-    if (source.warmTrades) {
-      // Los pares más líquidos primero: son los que de verdad mueven mensajes.
-      const liquidos = store.getIndex().slice(0, warmStreams)
-      source.transport.setSubscriptions({
-        allTickers: true,
-        trades: liquidos,
-        // Lo alto del libro de esos mismos pares. Son dos streams por símbolo y
-        // 400 en total, lejos del tope de 1.024 por conexión, y es lo que lleva
-        // el caudal de unos 130 mensajes por segundo a cerca de mil: el número
-        // que el proyecto presume, medido y no estimado.
-        book: liquidos,
-        depth: [],
-      })
-    }
+    // Los pares más líquidos primero: son los que de verdad mueven mensajes.
+    // Dos streams por símbolo —`@trade` y `@bookTicker`— son 400 en total,
+    // lejos del tope de 1.024 por conexión, y es lo que lleva el caudal de unos
+    // 130 mensajes por segundo a cerca de mil: el número que el proyecto
+    // presume, medido y no estimado.
+    warmSymbols = source.warmTrades ? store.getIndex().slice(0, warmStreams) : []
 
     active = source
     exhausted = null
+    // Con el juego entero, que incluye la ficha abierta: si el detalle estaba
+    // abierto cuando la fuente se cayó, al volver tiene que seguir llegando.
+    pushSubscriptions()
+    if (detailSymbol) void loadBook(detailSymbol)
     watch(source)
     emitConnection()
   }
@@ -471,8 +656,30 @@ export const createFeed: CreateFeed = ({
       active = null
     },
 
-    setSubscriptions(next) {
-      active?.transport.setSubscriptions(next)
+    setDetailSymbol(symbol) {
+      if (detailSymbol === symbol) return
+      detailSymbol = symbol
+
+      // Lo del símbolo anterior se tira entero: un libro a medio aplicar del
+      // par que acabamos de cerrar no sirve para nada y ocupa memoria.
+      localBook = null
+      bookView = null
+      pendingDepth = []
+      notifyBook()
+
+      pushSubscriptions()
+      if (symbol) void loadBook(symbol)
+    },
+
+    getBook() {
+      return bookView
+    },
+
+    subscribeBook(listener) {
+      bookListeners.add(listener)
+      return () => {
+        bookListeners.delete(listener)
+      }
     },
 
     pause() {

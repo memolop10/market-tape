@@ -62,6 +62,23 @@ export const historySchema = z.array(klineSchema)
 export type Kline = z.infer<typeof klineSchema>
 
 /**
+ * La foto del libro.
+ *
+ * `lastUpdateId` es el campo que importa de verdad: es el que dice en qué punto
+ * de la secuencia está esta foto, y sin él no hay forma de empalmarla con el
+ * stream diferencial.
+ */
+const bookLevelSchema = z.tuple([z.string(), z.string()])
+
+export const bookSchema = z.object({
+  lastUpdateId: z.number(),
+  bids: z.array(bookLevelSchema),
+  asks: z.array(bookLevelSchema),
+})
+
+export type WireBook = z.infer<typeof bookSchema>
+
+/**
  * La forma del REST, que **no** es la del stream: nombres largos en vez de
  * claves de una letra. Por eso cada fuente lleva su propio normalizador.
  */

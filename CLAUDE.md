@@ -9,12 +9,13 @@ tarjeta vive en el `src/data/projects.ts` de ese repo.
 El plan completo —decisiones, fases y pendientes— está en [PLAN.md](./PLAN.md);
 léelo antes de proponer nada.
 
-Estado actual: **cerradas las fases 0 a 4 y la 6**. La única que queda es la
-**fase 5**, la ficha del instrumento, que es la que el plan marca como la
-primera en recortarse.
+Estado actual: **las seis fases cerradas**. Lo que queda son mejoras, no plan:
+las de `my-profile` —responsive fino, WCAG, versión en inglés— y la decisión
+abierta del idioma.
 
 `npm run dev` enseña los 741 pares contra USDT con scroll fluido, filtro
-instantáneo, orden por columna, teclado y botón de pausa; si Binance no responde
+instantáneo, orden por columna, teclado, botón de pausa y la ficha del par
+—gráfica de la última hora, cinta de operaciones y libro— al pulsar una fila; si Binance no responde
 —está bloqueado en EE. UU. y la conexión sale del navegador del visitante— el
 feed cae solo a Kraken y enseña sus 622 pares contra USD; y si la conexión se
 corta, reconecta con espera creciente y pide la foto otra vez al volver. El
@@ -81,6 +82,8 @@ usar rompe tipos y lint a la vez.
 | `market/binance/schema.ts` | El Zod de la foto REST, único sitio que valida. **Implementado** |
 | `market/binance/snapshot.ts` | La foto y el resync: de texto validado a `Quote[]`. **Implementado** |
 | `market/binance/history.ts` | La última hora por REST para la gráfica, validada con Zod. **Implementado** |
+| `market/binance/depth.ts` | La foto del libro por REST, sin la cual el stream diferencial no significa nada. **Implementado** |
+| `market/book.ts` | El libro local: foto más diferencias, con las cuatro reglas de secuencia. **Implementado** |
 | `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar. **Implementado** |
 | `market/binance/socket.ts` | El transporte: lotes de `SUBSCRIBE`. **Implementado**, sin reconexión (fase 3) |
 | `market/transport.ts` | La interfaz que deja convivir a las dos fuentes sin que el almacén se entere |
@@ -118,8 +121,10 @@ precio. Suscribir la fila renderizaría sus cinco celdas en cada llegada.
 | `components/TableStatus.tsx` | Cargando, sin resultados o sin fuente. **Implementado** | — |
 | `components/StatsPanel.tsx` | Las cifras de la fase 4, a 1 Hz. **Implementado** | Las estadísticas |
 | `components/PauseButton.tsx` | El interruptor de la pausa, con `aria-pressed`. **Implementado** | Si está en pausa |
-| `components/SymbolDetail.tsx` | Ficha del instrumento: gráfica de la hora y precio vivo. **Implementado**; las suscripciones de `@trade` y `@depth` son de la fase 5 | — |
+| `components/SymbolDetail.tsx` | Ficha del instrumento: pide y **suelta** las suscripciones del símbolo. **Implementado** | — |
 | `components/Sparkline.tsx` | Dibujo puro de la última hora, con texto alternativo. **Implementado** | — |
+| `components/TradeTape.tsx` | La cinta de operaciones: lo único que no coalesce. **Implementado** | Las operaciones |
+| `components/DepthLadder.tsx` | La escalera, con la barra del acumulado. **Implementado** | — |
 | `components/TradeTape.tsx` | La cinta de operaciones: lo único que no coalesce | Las operaciones |
 | `hooks/useMarketStore.ts` | El feed y el almacén desde el contexto. **Implementado** | — |
 | `hooks/useQuoteField.ts` | El `useSyncExternalStore` de la celda. **Implementado** | Un campo |
@@ -129,13 +134,14 @@ precio. Suscribir la fila renderizaría sus cinco celdas en cada llegada.
 | `hooks/useStoreStats.ts` | Las cifras, a 1 Hz. **Implementado** | Las estadísticas |
 | `hooks/usePaused.ts` | Un booleano: si la cinta está congelada. **Implementado** | La pausa |
 | `hooks/useBruteForce.ts` | El modo ingenuo de `?render=full` y su contador. **Implementado** | «Algo cambió», solo en `full` |
-| `hooks/useTrades.ts` | Las operaciones del símbolo abierto | Las operaciones |
+| `hooks/useTrades.ts` | Las operaciones del símbolo abierto. **Implementado** | Las operaciones |
+| `hooks/useOrderBook.ts` | El libro del símbolo abierto, publicado por el feed. **Implementado** | El libro |
 | `hooks/usePriceHistory.ts` | La historia del símbolo abierto: pedir, cancelar, contar qué pasó. **Implementado** | — |
 | `hooks/useRowNavigation.ts` | Teclado sobre una tabla virtualizada. **Implementado** | — |
 
-Lo que no existe y es a propósito: `DepthLadder` es dibujo puro de la fase 5, la
-primera que se recorta, y sus props dependen de decisiones que esa fase todavía
-no ha tomado —empezando por si se mantiene un libro local—.
+Ya no queda nada por existir: las seis fases están cerradas. Lo último que
+entró fue la ficha, y con ella la única parte de la arquitectura que faltaba por
+demostrar —que las suscripciones se sueltan—.
 
 ## Reglas de este repo
 
@@ -256,6 +262,27 @@ no ha tomado —empezando por si se mantiene un libro local—.
   y la ventana visible seguía limitando el render a 29 filas. El antes de verdad
   renderiza el árbol con cada mensaje **y** pinta las 741 filas: ahí sí se
   separan, 104 ms contra 24.
+- **Una lista de React sobre un array que el almacén muta se rompe en
+  silencio.** La cinta de operaciones llegó a tener **1.003 `<li>` vivos para
+  cincuenta operaciones**, creciendo sin parar. Dos causas que se tapaban entre
+  sí: la clave estaba compuesta con hora, precio y cantidad —y ETHUSDT cruza
+  operaciones idénticas en el mismo milisegundo—, y el array que el almacén
+  entrega se muta en sitio con `push` y `splice`. Se arregló con el
+  identificador que Binance ya manda (`t`, ahora `Trade.id`) y entregando una
+  copia inmutable desde `useTrades`. La copia es de cincuenta referencias y solo
+  del símbolo abierto.
+- **El array de operaciones tampoco sirve como instantánea.** Su identidad no
+  cambia nunca —se muta—, así que `useSyncExternalStore` no vería nada y la
+  cinta se quedaría quieta con operaciones llegando. La instantánea es **la
+  última operación**, que sí es un objeto nuevo por mensaje.
+- **El libro se aplica dentro del vaciado, no al llegar.** Dos motivos: la pausa
+  tiene que congelar también la escalera —si no, el tablero dice «congelado» con
+  el libro bailando— y así se ordena una vez por cuadro en vez de diez veces por
+  segundo.
+- **Un hueco en la secuencia del libro no se remienda.** Si un mensaje de
+  `@depth@100ms` no empieza donde acabó el anterior, el libro deja de ser de
+  fiar: se tira y se pide otra foto. Un libro con un tramo perdido **no da
+  error**, da precios que no existen, y eso es lo que lo hace peligroso.
 - **La gráfica no se construye con el stream, y no es por pereza.** El almacén
   guarda el último precio de cada símbolo, no una serie: acumular una por los
   3.167 símbolos sería memoria y trabajo por mensaje para dibujar uno. La

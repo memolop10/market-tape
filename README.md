@@ -7,7 +7,8 @@ públicos, sin backend y sin que la interfaz se trabe.
 Quien lo abre puede **filtrar** por nombre, **ordenar** por cualquier columna,
 **recorrer** la tabla con el teclado, **pausar** la cinta para leer una fila sin
 perseguir el número, y **abrir un par** —con clic o con Entrar— para ver cómo se
-movió en la última hora.
+movió en la última hora, qué operaciones se están cruzando y cómo está su libro
+de órdenes.
 
 El reto no es lo que se ve. Es la cantidad de datos que entra por detrás.
 
@@ -71,6 +72,7 @@ Todo verificado contra la API en vivo, no citado de memoria:
 | Para qué | Fuente | Qué entrega |
 | --- | --- | --- |
 | La gráfica de la ficha | `GET api.binance.com/api/v3/klines` | Una hora en velas de un minuto: 60 puntos por petición, pedidos al abrir una fila |
+| La foto del libro | `GET api.binance.com/api/v3/depth` | Veinte escalones por lado, con el `lastUpdateId` que permite empalmar el stream diferencial |
 | Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | 3.779 símbolos y 1,9 MB; 3.167 con precio de verdad, 741 de ellos en USDT |
 | Refresco de la tabla | `wss://stream.binance.com:9443/ws/!miniTicker@arr` | Un paquete por segundo con los símbolos que se movieron: ~54 por paquete, ~41 actualizaciones/s |
 | El caudal de verdad | `<símbolo>@bookTicker` | Mejor compra y mejor venta cada vez que cambian: **200 pares dan 944 mensajes/s** |
@@ -258,6 +260,22 @@ acumula no son cinco mil mensajes, es un parche por símbolo que se movió.
 
 En pausa la insignia lo dice con todas las letras: un tablero congelado con el
 punto verde sería justo la mentira que el proyecto promete no contar.
+
+La **ficha del par** cierra el proyecto con la parte que casi nadie implementa
+bien: el **libro local**. `@depth@100ms` no manda el libro, manda lo que cambió,
+y juntarlo con la foto REST tiene cuatro reglas —tirar lo anterior a la foto,
+empalmar con ella por número de secuencia, encadenar cada mensaje con el
+anterior y borrar el escalón cuando la cantidad llega a cero—. Saltárselas no da
+un error: da un libro que se desvía poco a poco del real y que nadie nota hasta
+ver un spread negativo. Por eso vive en `market/book.ts`, con ocho pruebas de
+números y sin socket, y por eso un hueco en la secuencia **tira el libro y pide
+otra foto** en vez de remendarlo.
+
+Y es también donde se demuestra lo que faltaba: la ficha **pide y suelta**
+suscripciones. Al abrirla entra `@trade` y `@depth@100ms` de su símbolo; al
+cerrarla salen. Comprobado espiando el socket en el navegador —`UNSUBSCRIBE` al
+cerrar, `SUBSCRIBE` del siguiente al abrir—, porque el tope de Binance son 1.024
+streams por conexión y un fallo así aparecería media hora después de su causa.
 
 La **gráfica de la ficha** es la misma decisión aplicada a otra pantalla: no se
 construye acumulando el stream, porque el almacén guarda el último precio de

@@ -217,28 +217,42 @@ es publicable aunque se pare a la mitad.
       spread. La profundidad vuelve a la fase 5, que es donde hay una escalera
       que dibujar.
       *Queda enseñable: los números que respaldan la palabra «rendimiento».*
-- [ ] **Fase 5 — El detalle.** Lo que queda de esta fase es **menos de lo que
-      decía**, y por dos motivos:
-      - La **gráfica ya está hecha**, y fuera de esta fase: la ficha se abre con
-        clic o con Entrar y enseña la última hora en velas de un minuto, pedida
-        por REST a `api/v3/klines` al abrirla. No se acumula del stream a
-        propósito —el almacén guarda el último precio de cada símbolo, no una
-        serie, y guardar una por los 3.167 sería memoria y trabajo por mensaje
-        para dibujar uno—. Comprobado en el navegador con 1.076 mensajes por
-        segundo entrando: **cero mutaciones en el SVG** mientras la celda del
-        precio vivo mutaba catorce veces. El `sparkline` de esta fase, por
-        tanto, ya no está pendiente.
-      - La **profundidad vuelve a ser lo que siempre fue**: la escalera del
-        detalle. Dejó de ser urgente cuando la fase 4 midió que la palanca del
-        caudal es `@bookTicker` y no `@depth@100ms`.
+- [x] **Fase 5 — El detalle.** Cerrada. La ficha se abre con clic o con Entrar
+      y enseña tres cosas que llegan por tres caminos distintos: la **última
+      hora** por REST, el **precio vivo** suscrito por clave, y la **cinta de
+      operaciones** y el **libro** por el stream. Al abrirse pide `@trade` y
+      `@depth@100ms` de su símbolo y al cerrarse los suelta —comprobado en el
+      navegador espiando el socket: `UNSUBSCRIBE` al cerrar, `SUBSCRIBE` del
+      nuevo al abrir—, que era lo que esta fase tenía que demostrar.
 
-      Queda entonces: la **cinta de operaciones** —los `@trade` ya llegan y el
-      almacén ya los guarda, pero nadie los lee— y la **escalera de
-      profundidad**, que es la cara: obliga a mantener el libro local con foto
-      REST y control de secuencia. Y con ellas lo que de verdad falta por
-      demostrar, que es **soltar suscripciones**: hoy la ficha no pide ningún
-      stream al abrirse, así que todavía no prueba que los suelte al cerrarse.
-      *Es lo primero que se recorta si el tiempo aprieta.*
+      Dos cosas que salieron al hacerla y no estaban en el plan:
+      - **El libro local es la pieza difícil, y está aparte.** `market/book.ts`
+        junta la foto REST con las diferencias de `@depth@100ms` siguiendo las
+        cuatro reglas de Binance —tirar lo viejo, empalmar con la foto,
+        encadenar por número de secuencia, borrar en cantidad cero—, y denuncia
+        el hueco en vez de remendarlo: un libro con un tramo perdido no da
+        error, da precios que no existen. Ocho pruebas con números, sin socket.
+      - **La cinta destapó un fallo de verdad.** Con la clave compuesta por
+        hora, precio y cantidad —ETHUSDT cruza operaciones idénticas en el mismo
+        milisegundo— React dejaba de reconciliar la lista y acumulaba nodos:
+        1.003 `<li>` vivos para cincuenta operaciones, creciendo sin parar. Se
+        arregló conservando el identificador que Binance ya manda y entregando
+        una copia inmutable, porque el almacén muta ese array en sitio.
+
+      Y la pausa también congela la escalera y la cinta: el libro se aplica
+      **dentro del vaciado**, no al llegar. Un tablero «congelado» con el libro
+      moviéndose sería la misma mentira que la insignia promete no contar.
+      Dos piezas de esta fase llegaron antes que ella, por si alguien las busca:
+      - La **gráfica** se hizo antes que el resto de la fase y por REST
+        (`api/v3/klines`), no acumulando el stream: el almacén guarda el último
+        precio de cada símbolo, no una serie, y guardar una por los 3.167 sería
+        memoria y trabajo por mensaje para dibujar uno. Comprobado con 1.076
+        mensajes por segundo entrando: **cero mutaciones en el SVG** mientras la
+        celda del precio vivo mutaba catorce veces.
+      - La **profundidad** volvió a ser lo que siempre fue, la escalera del
+        detalle, cuando la fase 4 midió que la palanca del caudal es
+        `@bookTicker` y no `@depth@100ms`.
+      *Era lo primero que se recortaba si el tiempo apretaba; no hizo falta.*
 - [x] **Fase 6 — El portafolio.** El Pokédex salió de
       `src/data/projects.ts` y en su sitio está la tarjeta de Market Tape, con
       `eyebrow: 'Tiempo real · Rendimiento'` y un `highlight` por cada uno de

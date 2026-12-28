@@ -1,25 +1,35 @@
 /**
  * La ficha del instrumento, al abrir una fila.
  *
- * Hoy enseña dos cosas que no se contradicen: **la última hora**, traída por
- * REST al abrirla y quieta desde entonces, y **el precio vivo**, que es una
- * celda suscrita a su clave igual que las de la tabla. Esa separación es la
- * decisión del proyecto puesta en una pantalla pequeña: lo que cambia cientos
- * de veces por segundo se suscribe por clave, y lo que se pide una vez vive en
- * React.
+ * Enseña tres cosas que llegan por tres caminos distintos, y esa es justo la
+ * decisión del proyecto puesta en una pantalla pequeña:
  *
- * Lo que todavía no hace, y por eso sigue abierta la fase 5: pedir y soltar
- * `@trade` y `@depth@100ms` de su símbolo para la cinta de operaciones y la
- * escalera. Eso es lo que convertirá esta ficha en la prueba de que las
- * suscripciones se sueltan —abrir veinte filas no puede dejar veinte streams
- * colgando, porque el tope de Binance son 1.024 por conexión—.
+ * - **La última hora**, pedida por REST al abrir y quieta desde entonces.
+ * - **El precio vivo**, una celda suscrita a su clave como las de la tabla.
+ * - **La cinta y la escalera**, que son caudal de verdad: operaciones una a una
+ *   —lo único que no coalesce— y el libro local reconstruido con la foto REST
+ *   más las diferencias de `@depth@100ms`.
  *
- * El panel se cierra con Escape y devuelve el foco a la fila que lo abrió.
+ * Lo que de verdad hace, además de enseñar datos: **pide y suelta
+ * suscripciones**. Al abrirse añade `@trade` y `@depth@100ms` de su símbolo; al
+ * cerrarse las quita. Si no las quitara, abrir veinte filas a lo largo de una
+ * sesión dejaría veinte streams colgando y el tope de Binance son 1.024 por
+ * conexión: el fallo aparecería media hora después, lejos de su causa.
+ *
+ * Quien las pide es el feed, no este componente: aquí solo se dice qué símbolo
+ * está abierto. Un componente que mandara el juego de suscripciones completo
+ * podría apagar sin querer el caudal de la tabla.
+ *
+ * El panel se cierra con Escape.
  */
 
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
+import { DepthLadder } from '@/components/DepthLadder'
 import { QuoteCell } from '@/components/QuoteCell'
 import { Sparkline } from '@/components/Sparkline'
+import { TradeTape } from '@/components/TradeTape'
+import { useMarketFeed } from '@/hooks/useMarketStore'
+import { useOrderBook } from '@/hooks/useOrderBook'
 import { usePriceHistory } from '@/hooks/usePriceHistory'
 import type { SymbolId } from '@/market/types'
 
@@ -29,8 +39,16 @@ export type SymbolDetailProps = {
 }
 
 export function SymbolDetail({ symbol, onClose }: SymbolDetailProps) {
+  const feed = useMarketFeed()
   const history = usePriceHistory(symbol)
-  const panel = useRef<HTMLElement>(null)
+  const book = useOrderBook()
+
+  // Pedir y soltar. La limpieza no es higiene opcional: es la mitad que
+  // demuestra que el ciclo existe, y la que falla en silencio si falta.
+  useEffect(() => {
+    feed.setDetailSymbol(symbol)
+    return () => feed.setDetailSymbol(null)
+  }, [feed, symbol])
 
   // Escape se escucha en el documento y no en el panel: quien abre una fila con
   // el teclado se queda con el foco en la tabla, así que un `onKeyDown` aquí
@@ -45,7 +63,6 @@ export function SymbolDetail({ symbol, onClose }: SymbolDetailProps) {
 
   return (
     <section
-      ref={panel}
       aria-label={`Detalle de ${symbol}`}
       className="mb-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-4"
     >
@@ -87,8 +104,9 @@ export function SymbolDetail({ symbol, onClose }: SymbolDetailProps) {
           limitación del diseño. */}
       {history.status === 'unsupported' && (
         <p className="py-6 text-center text-xs text-zinc-500">
-          La gráfica sale de Binance, y ahora mismo los precios vienen del
-          respaldo de Kraken. El precio de arriba sí está en vivo.
+          La gráfica, la cinta y el libro salen de Binance, y ahora mismo los
+          precios vienen del respaldo de Kraken. El precio de arriba sí está en
+          vivo.
         </p>
       )}
 
@@ -98,9 +116,34 @@ export function SymbolDetail({ symbol, onClose }: SymbolDetailProps) {
         </p>
       )}
 
-      <p className="mt-2 text-xs text-zinc-600">
-        Una hora en velas de un minuto, pedida al abrir la ficha. El precio de
-        arriba sigue el stream; la línea no se redibuja con cada tick.
+      {history.status !== 'unsupported' && (
+        <div className="mt-4 grid gap-6 sm:grid-cols-2">
+          <div>
+            <h3 className="mb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">
+              Operaciones
+            </h3>
+            <TradeTape symbol={symbol} />
+          </div>
+
+          <div>
+            <h3 className="mb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">
+              Libro
+            </h3>
+            {book && book.symbol === symbol ? (
+              <DepthLadder book={book} />
+            ) : (
+              <p className="py-4 text-center text-xs text-zinc-500">
+                Reconstruyendo el libro de {symbol}…
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      <p className="mt-3 text-xs text-zinc-600">
+        Una hora en velas de un minuto, pedida al abrir la ficha; la línea no se
+        redibuja con cada tick. Las operaciones y el libro sí llegan por el
+        stream, y sus suscripciones se sueltan al cerrar.
       </p>
     </section>
   )

@@ -15,6 +15,9 @@ export const REST_TICKER_24H = 'https://api.binance.com/api/v3/ticker/24hr'
 /** Las velas de un símbolo: la historia que dibuja la ficha. */
 export const REST_KLINES = 'https://api.binance.com/api/v3/klines'
 
+/** La foto del libro, sin la cual el stream diferencial no significa nada. */
+export const REST_DEPTH = 'https://api.binance.com/api/v3/depth'
+
 /**
  * Qué historia se pide: una hora en velas de un minuto.
  *
@@ -99,6 +102,30 @@ export function klinesUrl(
     limit: String(limit),
   })
   return `${REST_KLINES}?${params}`
+}
+
+/**
+ * Cuántos escalones trae la foto del libro y cuántos se pintan.
+ *
+ * Veinte por lado: la escalera enseña doce y los ocho de más son el colchón
+ * para que borrar escalones no la deje coja antes de que llegue el siguiente
+ * mensaje. Con `limit` de 1 a 100 el peso es 5, verificado en la cabecera
+ * `x-mbx-used-weight`.
+ */
+export const BOOK_LEVELS = 20
+
+/**
+ * La foto del libro de un símbolo.
+ *
+ * Es obligatoria, no un adorno: `@depth@100ms` manda **diferencias**, y sin la
+ * foto con la que empalmarlas lo que se pinte es una escalera inventada.
+ */
+export function depthUrl(symbol: SymbolId, limit: number = BOOK_LEVELS): string {
+  const params = new URLSearchParams({
+    symbol: symbol.toUpperCase(),
+    limit: String(limit),
+  })
+  return `${REST_DEPTH}?${params}`
 }
 
 /**

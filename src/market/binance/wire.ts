@@ -48,6 +48,24 @@ export type WireTrade = {
 }
 
 /**
+ * Mensaje de `<símbolo>@depth@100ms`: lo que cambió del libro.
+ *
+ * `U` y `u` son el principio y el fin del tramo de actualizaciones que trae, y
+ * son lo que permite saber si encaja con la foto REST o si se perdió algo. Los
+ * escalones vienen como pares `[precio, cantidad]` de texto, y cantidad `"0"`
+ * significa que el escalón desaparece.
+ */
+export type WireDepthUpdate = {
+  e: 'depthUpdate'
+  E: number
+  s: string
+  U: number
+  u: number
+  b: readonly (readonly [string, string])[]
+  a: readonly (readonly [string, string])[]
+}
+
+/**
  * Mensaje de `<símbolo>@bookTicker`: lo alto del libro.
  *
  * **No trae `e` ni `E`.** Se reconoce por tener símbolo y precio de compra, que
@@ -83,6 +101,7 @@ export type WireMessage =
   | readonly WireMiniTicker[]
   | WireTrade
   | WireBookTicker
+  | WireDepthUpdate
   | WireControlResponse
 
 /** Petición de suscripción. Un solo mensaje puede traer cientos de streams. */

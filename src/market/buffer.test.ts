@@ -12,8 +12,12 @@ function patch(
   return { symbol, last, updatedAt, ...extra }
 }
 
+let siguienteId = 1
+
 function trade(symbol: string, price: number, tradedAt: number): Trade {
-  return { symbol, price, quantity: 1, tradedAt, buyerIsMaker: false }
+  // El identificador lo manda Binance y es la clave de la lista en React: una
+  // compuesta con hora y precio se repite, y React deja de reconciliar.
+  return { id: siguienteId++, symbol, price, quantity: 1, tradedAt, buyerIsMaker: false }
 }
 
 describe('createUpdateBuffer', () => {

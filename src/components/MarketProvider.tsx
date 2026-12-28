@@ -13,6 +13,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { createBinanceTransport } from '@/market/binance/socket'
+import { fetchBook } from '@/market/binance/depth'
 import { fetchHistory } from '@/market/binance/history'
 import { fetchSnapshot } from '@/market/binance/snapshot'
 import { QUOTE_ASSET as KRAKEN_QUOTE_ASSET } from '@/market/kraken/endpoints'
@@ -46,6 +47,7 @@ export function MarketProvider({ children, feed }: MarketProviderProps) {
             transport: createBinanceTransport(),
             fetchSnapshot,
             fetchHistory,
+            fetchBook,
             quoteAsset: 'USDT',
             warmTrades: true,
           },

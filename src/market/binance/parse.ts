@@ -12,9 +12,10 @@
  * depurar de todo el proyecto, y por eso está escrito aquí.
  */
 
-import type { QuotePatch, StreamEvent, Trade } from '@/market/types'
+import type { BookLevel, QuotePatch, StreamEvent, Trade } from '@/market/types'
 import type {
   WireBookTicker,
+  WireDepthUpdate,
   WireMiniTicker,
   WireTrade,
 } from '@/market/binance/wire'
@@ -68,11 +69,41 @@ export const patchFromBookTicker: PatchFromBookTicker = (wire) => ({
 export type TradeFromWire = (wire: WireTrade) => Trade
 
 export const tradeFromWire: TradeFromWire = (wire) => ({
+  id: wire.t,
   symbol: wire.s,
   price: Number(wire.p),
   quantity: Number(wire.q),
   tradedAt: wire.T,
   buyerIsMaker: wire.m,
+})
+
+/**
+ * De los pares `[precio, cantidad]` del cable a escalones con números.
+ *
+ * Un bucle y no `map`: un mensaje de profundidad trae decenas de escalones y
+ * llegan diez por segundo y por símbolo.
+ */
+function levelsFromWire(
+  wire: readonly (readonly [string, string])[],
+): BookLevel[] {
+  const levels: BookLevel[] = new Array(wire.length)
+  for (let i = 0; i < wire.length; i++) {
+    levels[i] = { price: Number(wire[i][0]), quantity: Number(wire[i][1]) }
+  }
+  return levels
+}
+
+export type DepthFromWire = (wire: WireDepthUpdate) => StreamEvent
+
+export const depthFromWire: DepthFromWire = (wire) => ({
+  type: 'depth',
+  update: {
+    symbol: wire.s,
+    firstId: wire.U,
+    lastId: wire.u,
+    bids: levelsFromWire(wire.b),
+    asks: levelsFromWire(wire.a),
+  },
 })
 
 /**
@@ -113,12 +144,18 @@ export const parseMessage: ParseMessage = (data) => {
   const event = message as {
     e?: string
     s?: string
+    // En `@bookTicker` es el precio de compra, un texto. En `depthUpdate` es el
+    // array de escalones, y por eso la rama del libro se mira **antes**.
     b?: string
     result?: readonly string[] | null
   }
 
   if (event.e === 'trade') {
     return { type: 'trade', trade: tradeFromWire(message as WireTrade) }
+  }
+
+  if (event.e === 'depthUpdate') {
+    return depthFromWire(message as WireDepthUpdate)
   }
 
   // `@bookTicker` es el único stream que llega sin `e`. Se reconoce por la
@@ -141,9 +178,7 @@ export const parseMessage: ParseMessage = (data) => {
     }
   }
 
-  // `depthUpdate` cae aquí hasta la fase 5, y ahora puede hacerlo sin estropear
-  // nada: el caudal de la fase 4 se arma con `@bookTicker`, que sí se procesa
-  // entero. Medirlo con mensajes que el proyecto tira habría sido un truco, no
-  // una demostración, y por eso se cambió de palanca en vez de contar más alto.
+  // Lo que no se reconoce se tira sin ruido: a mil mensajes por segundo, una
+  // excepción como control de flujo sería el gasto principal del parseo.
   return null
 }

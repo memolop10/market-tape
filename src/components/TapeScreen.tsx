@@ -136,9 +136,9 @@ export function TapeScreen() {
         )}
         <p className="text-xs text-zinc-600">
           Las flechas recorren la tabla; Inicio y Fin van a los extremos; Entrar
-          abre la ficha del par y Escape la cierra. La pausa congela los precios
-          sin cerrar la conexión: al reanudar entra de una vez todo lo que se
-          movió. La cinta de operaciones y la profundidad llegan en la fase 5.
+          abre la ficha del par —con su hora, sus operaciones y su libro— y
+          Escape la cierra. La pausa congela los precios sin cerrar la conexión:
+          al reanudar entra de una vez todo lo que se movió.
         </p>
       </footer>
     </main>

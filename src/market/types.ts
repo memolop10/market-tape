@@ -95,6 +95,16 @@ export type PricePoint = {
 
 /** Una operación individual, para la cinta de la fila abierta. */
 export type Trade = {
+  /**
+   * El identificador que manda Binance (`t`).
+   *
+   * Está aquí por una razón concreta y medida: es la clave de la lista en React.
+   * Componer una clave con hora, precio y cantidad parece suficiente y no lo es
+   * —ETHUSDT cruza varias operaciones idénticas en el mismo milisegundo—, y con
+   * claves repetidas React deja de reconciliar la lista y **acumula nodos**: la
+   * cinta llegó a tener 1.003 `<li>` en el DOM para cincuenta operaciones.
+   */
+  id: number
   symbol: SymbolId
   price: number
   quantity: number
@@ -107,10 +117,51 @@ export type Trade = {
   buyerIsMaker: boolean
 }
 
+/** Un escalón del libro: a qué precio y cuánto hay. */
+export type BookLevel = {
+  price: number
+  quantity: number
+}
+
+/**
+ * Lo que cambió del libro en un mensaje de `@depth@100ms`.
+ *
+ * Es **diferencial**, y ahí está toda la dificultad: un escalón con cantidad
+ * cero no es un escalón vacío, es un escalón que desaparece, y los
+ * identificadores `firstId`/`lastId` son los que permiten saber si el mensaje
+ * encaja con lo que ya se tenía o si se perdió un tramo por el camino.
+ */
+export type DepthUpdate = {
+  symbol: SymbolId
+  /** `U`: primer identificador de actualización que trae el mensaje. */
+  firstId: number
+  /** `u`: el último. */
+  lastId: number
+  bids: BookLevel[]
+  asks: BookLevel[]
+}
+
+/** El libro listo para pintar: los mejores escalones de cada lado, ordenados. */
+export type OrderBook = {
+  symbol: SymbolId
+  /** De mayor a menor: la mejor compra primero. */
+  bids: readonly BookLevel[]
+  /** De menor a mayor: la mejor venta primero. */
+  asks: readonly BookLevel[]
+}
+
 /** Lo que un mensaje del stream resulta ser, ya clasificado. */
 export type StreamEvent =
   | { type: 'quotes'; patches: QuotePatch[] }
   | { type: 'trade'; trade: Trade }
+  /**
+   * Un cambio del libro, para la escalera de la ficha.
+   *
+   * No pasa por el buffer de parches: los parches se funden por símbolo y un
+   * libro diferencial no se puede fundir sin aplicarlo, porque cada mensaje
+   * depende del anterior.
+   */
+  | { type: 'depth'; update: DepthUpdate }
   /**
    * Cotizaciones completas, no parches.
    *

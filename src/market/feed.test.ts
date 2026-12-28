@@ -676,3 +676,168 @@ describe('la historia para la gráfica', () => {
     expect(feed.getHistoryFetcher()).toBeNull()
   })
 })
+
+/**
+ * Pedir y soltar: lo que la fase 5 tenía que demostrar.
+ *
+ * El tope de Binance son 1.024 streams por conexión, así que abrir veinte
+ * fichas a lo largo de una sesión y no soltar nada rompe media hora después de
+ * su causa. Esta es la prueba que convierte esa frase del plan en algo
+ * comprobable.
+ */
+describe('el detalle, que pide y suelta suscripciones', () => {
+  async function conDetalle() {
+    const binance = fakeTransport('binance')
+    const store = createQuoteStore()
+    const feed = createFeed({
+      store,
+      warmStreams: 2,
+      sources: [
+        {
+          transport: binance,
+          fetchSnapshot: async () => [
+            quote('AUSDT', { quoteVolume: 300 }),
+            quote('BUSDT', { quoteVolume: 200 }),
+            quote('CUSDT', { quoteVolume: 100 }),
+          ],
+          fetchBook: async () => ({ lastUpdateId: 10, bids: [], asks: [] }),
+          quoteAsset: 'USDT',
+          warmTrades: true,
+        },
+      ],
+    })
+
+    const arranque = feed.start()
+    binance.goLive()
+    await arranque
+
+    return { binance, feed, store }
+  }
+
+  it('añade la profundidad del símbolo al abrirlo y la quita al cerrarlo', async () => {
+    const { binance, feed } = await conDetalle()
+    expect(binance.subscriptions?.depth).toEqual([])
+
+    feed.setDetailSymbol('AUSDT')
+    expect(binance.subscriptions?.depth).toEqual(['AUSDT'])
+
+    feed.setDetailSymbol(null)
+    expect(binance.subscriptions?.depth).toEqual([])
+  })
+
+  // Lo caliente no se toca al abrir una ficha. Si la interfaz mandara el juego
+  // entero, un descuido suyo apagaría el caudal de la tabla.
+  it('no pisa los pares calientes', async () => {
+    const { binance, feed } = await conDetalle()
+
+    feed.setDetailSymbol('CUSDT')
+
+    expect(binance.subscriptions?.trades).toEqual(['AUSDT', 'BUSDT', 'CUSDT'])
+    expect(binance.subscriptions?.book).toEqual(['AUSDT', 'BUSDT'])
+
+    feed.setDetailSymbol(null)
+
+    expect(binance.subscriptions?.trades).toEqual(['AUSDT', 'BUSDT'])
+  })
+
+  // Abrir un par que ya estaba caliente no puede duplicar su stream: Binance
+  // acepta el `SUBSCRIBE` repetido, pero el transporte contaría mal lo activo.
+  it('no duplica las operaciones de un par ya caliente', async () => {
+    const { binance, feed } = await conDetalle()
+
+    feed.setDetailSymbol('AUSDT')
+
+    expect(binance.subscriptions?.trades).toEqual(['AUSDT', 'BUSDT'])
+  })
+
+  it('cambia de símbolo sin dejar el anterior colgando', async () => {
+    const { binance, feed } = await conDetalle()
+
+    feed.setDetailSymbol('AUSDT')
+    feed.setDetailSymbol('BUSDT')
+
+    expect(binance.subscriptions?.depth).toEqual(['BUSDT'])
+  })
+
+  // El libro es de un símbolo concreto: al cambiar de fila, lo que se había
+  // reconstruido del anterior no vale, y enseñarlo bajo el título nuevo sería
+  // la peor forma de mentir, porque los números parecen correctos.
+  it('tira el libro al cambiar de símbolo', async () => {
+    const { binance, feed } = await conDetalle()
+
+    feed.setDetailSymbol('AUSDT')
+    await vi.waitFor(() => expect(feed.getBook()?.symbol).toBe('AUSDT'))
+
+    binance.emit({
+      type: 'depth',
+      update: { symbol: 'AUSDT', firstId: 11, lastId: 12, bids: [{ price: 1, quantity: 2 }], asks: [] },
+    })
+
+    feed.setDetailSymbol('BUSDT')
+    expect(feed.getBook()).toBeNull()
+  })
+
+  // La profundidad de un símbolo que ya no está abierto llega igual durante un
+  // instante, entre el `UNSUBSCRIBE` y que Binance deje de mandar.
+  it('ignora la profundidad de un símbolo que no es el abierto', async () => {
+    const { binance, feed } = await conDetalle()
+    feed.setDetailSymbol('AUSDT')
+    await vi.waitFor(() => expect(feed.getBook()?.symbol).toBe('AUSDT'))
+
+    const avisos = vi.fn()
+    feed.subscribeBook(avisos)
+    binance.emit({
+      type: 'depth',
+      update: { symbol: 'BUSDT', firstId: 11, lastId: 12, bids: [{ price: 9, quantity: 1 }], asks: [] },
+    })
+
+    expect(avisos).not.toHaveBeenCalled()
+  })
+
+  // Sin foto no hay libro: el stream manda diferencias y una diferencia sin
+  // punto de partida no es un libro, es una lista de cambios.
+  it('se queda sin libro, y lo dice, si la foto falla', async () => {
+    const binance = fakeTransport('binance')
+    const feed = createFeed({
+      warmStreams: 1,
+      sources: [
+        {
+          transport: binance,
+          fetchSnapshot: async () => [quote('AUSDT')],
+          fetchBook: async () => {
+            throw new Error('451')
+          },
+          quoteAsset: 'USDT',
+          warmTrades: true,
+        },
+      ],
+    })
+
+    const arranque = feed.start()
+    binance.goLive()
+    await arranque
+
+    feed.setDetailSymbol('AUSDT')
+    await vi.waitFor(() => expect(binance.subscriptions?.depth).toEqual(['AUSDT']))
+
+    expect(feed.getBook()).toBeNull()
+  })
+
+  // Kraken es el respaldo de la tabla, no del detalle: no tiene streams por
+  // símbolo y pedírselos sería ruido.
+  it('no pide streams por símbolo al respaldo', async () => {
+    const kraken = fakeTransport('kraken')
+    const feed = createFeed({
+      sources: [{ transport: kraken, quoteAsset: 'USD' }],
+    })
+
+    const arranque = feed.start()
+    kraken.goLive()
+    await arranque
+
+    feed.setDetailSymbol('BTCUSD')
+
+    expect(kraken.subscriptions?.depth).toEqual([])
+    expect(kraken.subscriptions?.trades).toEqual([])
+  })
+})
