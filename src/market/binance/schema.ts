@@ -35,6 +35,33 @@ export const ticker24hSchema = z.object({
 export const snapshotSchema = z.array(ticker24hSchema)
 
 /**
+ * Una vela, que Binance manda como **array y no como objeto**.
+ *
+ * Por eso aquí hay una tupla con `rest`: las posiciones 0 y 4 son las que se
+ * usan —hora de apertura y precio de cierre— y las demás se aceptan sin
+ * describirlas. Declarar las doce obligaría a mantener un esquema de campos que
+ * nadie lee, y dejarlo en `z.array(z.unknown())` no cazaría el día que Binance
+ * cambie el orden, que es justo lo que un formato posicional permite romper en
+ * silencio.
+ */
+export const klineSchema = z
+  .tuple([
+    /** Hora de apertura, en ms. */
+    z.number(),
+    /** Apertura, máximo, mínimo y cierre, como texto. */
+    z.string(),
+    z.string(),
+    z.string(),
+    z.string(),
+  ])
+  .rest(z.unknown())
+
+export const historySchema = z.array(klineSchema)
+
+/** La vela cruda, ya validada. Posicional: `[openTime, open, high, low, close]`. */
+export type Kline = z.infer<typeof klineSchema>
+
+/**
  * La forma del REST, que **no** es la del stream: nombres largos en vez de
  * claves de una letra. Por eso cada fuente lleva su propio normalizador.
  */

@@ -27,6 +27,10 @@ export type TapeRowProps = {
   index: number
   focused: boolean
   onFocus: (index: number) => void
+  /** Abre la ficha. Llega desde arriba para que `memo` pueda confiar en ella. */
+  onSelect: (symbol: SymbolId) => void
+  /** Si esta fila es la que tiene la ficha abierta. */
+  selected: boolean
   /**
    * El contador de lotes del almacén. **Vale cero y no se mueve** en el modo
    * normal, que es lo que deja a `memo` hacer su trabajo.
@@ -43,6 +47,8 @@ export const TapeRow = memo(function TapeRow({
   index,
   focused,
   onFocus,
+  onSelect,
+  selected,
 }: TapeRowProps) {
   return (
     <div
@@ -55,9 +61,15 @@ export const TapeRow = memo(function TapeRow({
       // `tabindex` móvil: solo la fila enfocada es alcanzable con el tabulador.
       tabIndex={focused ? 0 : -1}
       onFocus={() => onFocus(index)}
+      onClick={() => onSelect(symbol)}
+      // La fila abierta se marca para quien ve y para quien escucha: sin esto,
+      // con la ficha de BTCUSDT abierta y la tabla reordenándose sola, no habría
+      // forma de saber a qué fila corresponde lo que se está mirando.
+      aria-selected={selected}
       className={cn(
-        'tape-row border-b border-zinc-800/60 hover:bg-zinc-800/40',
+        'tape-row cursor-pointer border-b border-zinc-800/60 hover:bg-zinc-800/40',
         focused && 'bg-zinc-800/40',
+        selected && 'bg-zinc-800/70',
       )}
       style={{ height: ROW_HEIGHT }}
     >

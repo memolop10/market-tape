@@ -602,3 +602,77 @@ describe('la pausa', () => {
     expect(avisos).toEqual([true, false])
   })
 })
+
+/**
+ * La historia de la gráfica depende de la fuente, y eso la ficha tiene que
+ * poder preguntarlo sin saber si manda Binance o Kraken.
+ */
+describe('la historia para la gráfica', () => {
+  it('la ofrece cuando la fuente activa la sirve', async () => {
+    const binance = fakeTransport('binance')
+    const historia = vi.fn(async () => [{ at: 1_000, price: 100 }])
+    const feed = createFeed({
+      sources: [
+        {
+          transport: binance,
+          fetchSnapshot: async () => [quote('BTCUSDT')],
+          fetchHistory: historia,
+          quoteAsset: 'USDT',
+        },
+      ],
+    })
+
+    const arranque = feed.start()
+    binance.goLive()
+    await arranque
+
+    expect(feed.getHistoryFetcher()).toBe(historia)
+  })
+
+  // Kraken tiene su propio OHLC y haría falta otro normalizador. Mientras no
+  // exista, la ficha tiene que poder **decirlo** en vez de enseñar un recuadro
+  // vacío: devolver una función que falla sería la mentira cómoda.
+  it('devuelve null cuando el respaldo tomó el mando', async () => {
+    const binance = fakeTransport('binance')
+    const kraken = fakeTransport('kraken')
+    const feed = createFeed({
+      sources: [
+        {
+          transport: binance,
+          fetchSnapshot: async () => {
+            throw new Error('451')
+          },
+          fetchHistory: vi.fn(async () => [{ at: 1_000, price: 100 }]),
+          quoteAsset: 'USDT',
+        },
+        { transport: kraken, quoteAsset: 'USD' },
+      ],
+    })
+
+    const arranque = feed.start()
+    binance.goLive()
+    kraken.goLive()
+    await arranque
+
+    expect(feed.getConnectionState().source).toBe('kraken')
+    expect(feed.getHistoryFetcher()).toBeNull()
+  })
+
+  // Antes de que ninguna fuente responda tampoco hay historia que pedir, y
+  // devolver la de la primera prometería datos de una conexión que no existe.
+  it('devuelve null mientras no hay fuente activa', () => {
+    const binance = fakeTransport('binance')
+    const feed = createFeed({
+      sources: [
+        {
+          transport: binance,
+          fetchSnapshot: async () => [quote('BTCUSDT')],
+          fetchHistory: vi.fn(async () => []),
+          quoteAsset: 'USDT',
+        },
+      ],
+    })
+
+    expect(feed.getHistoryFetcher()).toBeNull()
+  })
+})

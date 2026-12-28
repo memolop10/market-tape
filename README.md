@@ -1,8 +1,13 @@
 # Market Tape
 
-Pantalla de precios de mercado en vivo: cientos de instrumentos actualizándose
-solos, con datos públicos de Binance, sin backend y sin que la interfaz se
-trabe.
+Pantalla de precios de mercado en vivo: los 741 pares de Binance contra USDT
+actualizándose solos con unos mil quinientos mensajes por segundo, con datos
+públicos, sin backend y sin que la interfaz se trabe.
+
+Quien lo abre puede **filtrar** por nombre, **ordenar** por cualquier columna,
+**recorrer** la tabla con el teclado, **pausar** la cinta para leer una fila sin
+perseguir el número, y **abrir un par** —con clic o con Entrar— para ver cómo se
+movió en la última hora.
 
 El reto no es lo que se ve. Es la cantidad de datos que entra por detrás.
 
@@ -65,6 +70,7 @@ Todo verificado contra la API en vivo, no citado de memoria:
 
 | Para qué | Fuente | Qué entrega |
 | --- | --- | --- |
+| La gráfica de la ficha | `GET api.binance.com/api/v3/klines` | Una hora en velas de un minuto: 60 puntos por petición, pedidos al abrir una fila |
 | Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | 3.779 símbolos y 1,9 MB; 3.167 con precio de verdad, 741 de ellos en USDT |
 | Refresco de la tabla | `wss://stream.binance.com:9443/ws/!miniTicker@arr` | Un paquete por segundo con los símbolos que se movieron: ~54 por paquete, ~41 actualizaciones/s |
 | El caudal de verdad | `<símbolo>@bookTicker` | Mejor compra y mejor venta cada vez que cambian: **200 pares dan 944 mensajes/s** |
@@ -252,6 +258,15 @@ acumula no son cinco mil mensajes, es un parche por símbolo que se movió.
 
 En pausa la insignia lo dice con todas las letras: un tablero congelado con el
 punto verde sería justo la mentira que el proyecto promete no contar.
+
+La **gráfica de la ficha** es la misma decisión aplicada a otra pantalla: no se
+construye acumulando el stream, porque el almacén guarda el último precio de
+cada símbolo y no una serie —guardar una por los 3.167 símbolos sería memoria y
+trabajo por mensaje para dibujar uno—. Se pide la última hora por REST al abrir
+la fila y se queda quieta; el precio vivo que la acompaña es una celda suscrita
+a su clave, como las de la tabla. Medido con 1.076 mensajes por segundo
+entrando: **cero mutaciones en el SVG** en seis segundos, mientras la celda del
+precio mutaba catorce veces.
 
 La medición vive en `src/metrics/`: `frameMeter.ts` cronometra cada vaciado con
 una ventana de un segundo —el peor cuadro además de la mediana, porque la media

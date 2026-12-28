@@ -12,6 +12,19 @@ import type { SymbolId } from '@/market/types'
 /** La foto completa del mercado: 3.779 símbolos, 1,9 MB sin filtrar. */
 export const REST_TICKER_24H = 'https://api.binance.com/api/v3/ticker/24hr'
 
+/** Las velas de un símbolo: la historia que dibuja la ficha. */
+export const REST_KLINES = 'https://api.binance.com/api/v3/klines'
+
+/**
+ * Qué historia se pide: una hora en velas de un minuto.
+ *
+ * Sesenta puntos son los que una gráfica de dos centímetros puede distinguir, y
+ * la hora es el lapso en el que un par cripto de verdad se mueve. Pedir un día
+ * en velas de un minuto serían 1.440 puntos para pintar sesenta píxeles.
+ */
+export const HISTORY_INTERVAL = '1m'
+export const HISTORY_POINTS = 60
+
 /**
  * Endpoint de streams con suscripción dinámica.
  *
@@ -66,6 +79,26 @@ export function bookTickerStream(symbol: SymbolId): string {
  */
 export function depthStream(symbol: SymbolId): string {
   return `${symbol.toLowerCase()}@depth@100ms`
+}
+
+/**
+ * La historia de un símbolo.
+ *
+ * Peso 2 por petición contra un tope de 6.000 por minuto, y se pide **al abrir
+ * una fila**: no hay forma de que esto se acerque al límite. Verificado contra
+ * la API en vivo —`x-mbx-used-weight` sube de 2 en 2—.
+ */
+export function klinesUrl(
+  symbol: SymbolId,
+  interval: string = HISTORY_INTERVAL,
+  limit: number = HISTORY_POINTS,
+): string {
+  const params = new URLSearchParams({
+    symbol: symbol.toUpperCase(),
+    interval,
+    limit: String(limit),
+  })
+  return `${REST_KLINES}?${params}`
 }
 
 /**

@@ -14,7 +14,7 @@
  * mienta— y un bloque con las filas pintadas empujado con `translateY`.
  */
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { TapeHeader } from '@/components/TapeHeader'
 import { TapeRow } from '@/components/TapeRow'
 import { OVERSCAN_ROWS, ROW_HEIGHT } from '@/config'
@@ -22,14 +22,23 @@ import { useRowNavigation } from '@/hooks/useRowNavigation'
 import { useBruteForce, useStoreVersion } from '@/hooks/useBruteForce'
 import { useVirtualWindow } from '@/hooks/useVirtualWindow'
 import { useVisibleIndex } from '@/hooks/useVisibleIndex'
-import type { Sort } from '@/market/types'
+import type { Sort, SymbolId } from '@/market/types'
 
 export type TapeTableProps = {
   sort: Sort
   onSortChange: (sort: Sort) => void
+  /** Abrir la ficha de un símbolo, con el ratón o con el teclado. */
+  onSelect: (symbol: SymbolId) => void
+  /** El símbolo con la ficha abierta, si hay alguno. */
+  selected: SymbolId | null
 }
 
-export function TapeTable({ sort, onSortChange }: TapeTableProps) {
+export function TapeTable({
+  sort,
+  onSortChange,
+  onSelect,
+  selected,
+}: TapeTableProps) {
   const index = useVisibleIndex()
 
   // Cero en el modo normal, y entonces esta tabla no renderiza porque llegue un
@@ -44,7 +53,19 @@ export function TapeTable({ sort, onSortChange }: TapeTableProps) {
     overscan: OVERSCAN_ROWS,
   })
 
+  // Abrir por teclado necesita el símbolo que hay en esa posición, y la
+  // posición la sabe el teclado y no la fila: la fila ni siquiera existe en el
+  // DOM si está fuera de la ventana visible.
+  const activate = useCallback(
+    (position: number) => {
+      const symbol = index[position]
+      if (symbol) onSelect(symbol)
+    },
+    [index, onSelect],
+  )
+
   const { focusedIndex, setFocusedIndex, focusRequest, onKeyDown } = useRowNavigation({
+    onActivate: activate,
     rowCount: index.length,
     // Una pantalla de filas, no un número redondo inventado.
     pageSize: Math.max(1, Math.floor(range.totalHeight === 0 ? 1 : (range.end - range.start) / 2)),
@@ -109,6 +130,8 @@ export function TapeTable({ sort, onSortChange }: TapeTableProps) {
                   index={absolute}
                   focused={absolute === focusedIndex}
                   onFocus={setFocusedIndex}
+                  onSelect={onSelect}
+                  selected={symbol === selected}
                   tick={tick}
                 />
               )

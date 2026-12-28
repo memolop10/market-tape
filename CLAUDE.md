@@ -80,6 +80,7 @@ usar rompe tipos y lint a la vez.
 | `market/binance/endpoints.ts` | URLs, nombres de stream —`@bookTicker` incluido— y los topes. **Implementado** |
 | `market/binance/schema.ts` | El Zod de la foto REST, único sitio que valida. **Implementado** |
 | `market/binance/snapshot.ts` | La foto y el resync: de texto validado a `Quote[]`. **Implementado** |
+| `market/binance/history.ts` | La última hora por REST para la gráfica, validada con Zod. **Implementado** |
 | `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar. **Implementado** |
 | `market/binance/socket.ts` | El transporte: lotes de `SUBSCRIBE`. **Implementado**, sin reconexión (fase 3) |
 | `market/transport.ts` | La interfaz que deja convivir a las dos fuentes sin que el almacén se entere |
@@ -94,6 +95,7 @@ usar rompe tipos y lint a la vez.
 | `market/sort.ts` | El índice filtrado y ordenado, recalculado dentro del vaciado. **Implementado** |
 | `market/feed.ts` | El cableado y los dos interruptores: `?render=full` y la pausa. **Implementado** |
 | `lib/virtual.ts` | La ventana visible: una división y un `translateY`. **Implementado** |
+| `lib/sparkline.ts` | La gráfica reducida a aritmética: un `path` de SVG y los extremos. **Implementado** |
 | `lib/format.ts` | Precios, porcentajes, volúmenes y el spread en puntos básicos, con los `Intl` cacheados. **Implementado** |
 | `config.ts` | Las perillas con su porqué, `readRenderMode` para `?render=full` y `readStreamCount` para `?streams=N`. **Implementado** |
 | `metrics/frameMeter.ts` | El cronómetro del vaciado: ventana de un segundo, peor cuadro y mediana. **Implementado** |
@@ -116,7 +118,8 @@ precio. Suscribir la fila renderizaría sus cinco celdas en cada llegada.
 | `components/TableStatus.tsx` | Cargando, sin resultados o sin fuente. **Implementado** | — |
 | `components/StatsPanel.tsx` | Las cifras de la fase 4, a 1 Hz. **Implementado** | Las estadísticas |
 | `components/PauseButton.tsx` | El interruptor de la pausa, con `aria-pressed`. **Implementado** | Si está en pausa |
-| `components/SymbolDetail.tsx` | Ficha del instrumento; pide y **suelta** suscripciones | — |
+| `components/SymbolDetail.tsx` | Ficha del instrumento: gráfica de la hora y precio vivo. **Implementado**; las suscripciones de `@trade` y `@depth` son de la fase 5 | — |
+| `components/Sparkline.tsx` | Dibujo puro de la última hora, con texto alternativo. **Implementado** | — |
 | `components/TradeTape.tsx` | La cinta de operaciones: lo único que no coalesce | Las operaciones |
 | `hooks/useMarketStore.ts` | El feed y el almacén desde el contexto. **Implementado** | — |
 | `hooks/useQuoteField.ts` | El `useSyncExternalStore` de la celda. **Implementado** | Un campo |
@@ -127,11 +130,12 @@ precio. Suscribir la fila renderizaría sus cinco celdas en cada llegada.
 | `hooks/usePaused.ts` | Un booleano: si la cinta está congelada. **Implementado** | La pausa |
 | `hooks/useBruteForce.ts` | El modo ingenuo de `?render=full` y su contador. **Implementado** | «Algo cambió», solo en `full` |
 | `hooks/useTrades.ts` | Las operaciones del símbolo abierto | Las operaciones |
+| `hooks/usePriceHistory.ts` | La historia del símbolo abierto: pedir, cancelar, contar qué pasó. **Implementado** | — |
 | `hooks/useRowNavigation.ts` | Teclado sobre una tabla virtualizada. **Implementado** | — |
 
-Lo que no existe y es a propósito: `Sparkline` y `DepthLadder` son dibujo puro de
-la fase 5, la primera que se recorta, y sus props dependen de decisiones que esa
-fase todavía no ha tomado.
+Lo que no existe y es a propósito: `DepthLadder` es dibujo puro de la fase 5, la
+primera que se recorta, y sus props dependen de decisiones que esa fase todavía
+no ha tomado —empezando por si se mantiene un libro local—.
 
 ## Reglas de este repo
 
@@ -252,6 +256,20 @@ fase todavía no ha tomado.
   y la ventana visible seguía limitando el render a 29 filas. El antes de verdad
   renderiza el árbol con cada mensaje **y** pinta las 741 filas: ahí sí se
   separan, 104 ms contra 24.
+- **La gráfica no se construye con el stream, y no es por pereza.** El almacén
+  guarda el último precio de cada símbolo, no una serie: acumular una por los
+  3.167 símbolos sería memoria y trabajo por mensaje para dibujar uno. La
+  historia se pide por REST (`api/v3/klines`) al abrir la ficha y se queda
+  quieta. Eso es además lo que deja la gráfica fuera del camino caliente:
+  medido con 1.076 mensajes por segundo entrando, **cero mutaciones en el SVG**
+  mientras la celda del precio vivo mutaba catorce veces. Si alguien la hace
+  depender de los precios, el proyecto deja de cumplir lo que afirma en el
+  componente más caro de pintar.
+- **Las velas de `klines` llegan como arrays, no como objetos.** Es un formato
+  posicional: `[horaApertura, apertura, máximo, mínimo, cierre, …]`. Por eso el
+  Zod es una tupla con `rest` —describe las cinco primeras y acepta el resto— y
+  por eso los índices viven en una sola función, `pointFromKline`. Un formato
+  posicional es justo el que se rompe en silencio si cambia el orden.
 - **La pausa tiene que retener también la foto.** Pausar es dejar de vaciar el
   buffer, pero la foto no pasa por el buffer —se siembra—, así que una
   reconexión en mitad de la pausa repintaba la tabla entera y la fila que

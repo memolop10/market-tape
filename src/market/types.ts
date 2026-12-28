@@ -78,6 +78,21 @@ export type QuotePatch = {
   updatedAt: number
 }
 
+/**
+ * Un punto de la historia de un símbolo, para la gráfica de la ficha.
+ *
+ * Viene del REST, no del stream. El almacén guarda **el último** precio de cada
+ * símbolo, no una serie: acumular una por los 3.167 símbolos sería memoria y
+ * trabajo por mensaje para dibujar uno. La historia se pide cuando alguien abre
+ * una fila y vive en React como lo que es, estado de interfaz.
+ */
+export type PricePoint = {
+  /** Hora de apertura de la vela, en ms. */
+  at: number
+  /** Precio de cierre de esa vela: el que se dibuja. */
+  price: number
+}
+
 /** Una operación individual, para la cinta de la fila abierta. */
 export type Trade = {
   symbol: SymbolId

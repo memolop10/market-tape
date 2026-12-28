@@ -19,6 +19,15 @@ export type UseRowNavigationArgs = {
   /** Cuántas filas caben, para que `AvPág` salte una pantalla de verdad. */
   pageSize: number
   onScrollToIndex: (index: number) => void
+  /**
+   * Abrir la fila enfocada con Entrar o Espacio.
+   *
+   * Está aquí y no en la fila porque la tecla la recibe la rejilla —las filas
+   * no tienen manejador propio— y porque abrir con el ratón y abrir con el
+   * teclado tienen que llevar al mismo sitio. Sin esto, la ficha sería
+   * alcanzable solo con ratón, y el proyecto presume de recorrerse con teclado.
+   */
+  onActivate?: (index: number) => void
 }
 
 export type UseRowNavigationResult = {
@@ -42,6 +51,7 @@ export function useRowNavigation({
   rowCount,
   pageSize,
   onScrollToIndex,
+  onActivate,
 }: UseRowNavigationArgs): UseRowNavigationResult {
   const [focusedIndex, setFocusedIndex] = useState(0)
   const [focusRequest, setFocusRequest] = useState(0)
@@ -73,11 +83,17 @@ export function useRowNavigation({
           return move(0)
         case 'End':
           return move(rowCount - 1)
+        case 'Enter':
+        case ' ':
+          if (!onActivate) return
+          // El espacio desplaza la página por defecto, y aquí significa abrir.
+          event.preventDefault()
+          return onActivate(focusedIndex)
         default:
           return
       }
     },
-    [focusedIndex, onScrollToIndex, pageSize, rowCount],
+    [focusedIndex, onActivate, onScrollToIndex, pageSize, rowCount],
   )
 
   return { focusedIndex, setFocusedIndex, focusRequest, onKeyDown }

@@ -16,6 +16,7 @@
 import { WARM_STREAMS } from '@/config'
 import { createFlushScheduler, createUpdateBuffer } from '@/market/buffer'
 import { createQuoteStore, type QuoteStore } from '@/market/store'
+import type { FetchHistory } from '@/market/binance/history'
 import type { FetchSnapshot } from '@/market/binance/snapshot'
 import type { Subscriptions, Transport, Unsubscribe } from '@/market/transport'
 import type { ConnectionState, Quote, StreamEvent } from '@/market/types'
@@ -44,6 +45,16 @@ export type Feed = {
   retry(): Promise<void>
   getConnectionState(): ConnectionState
   onConnectionChange(listener: (state: ConnectionState) => void): Unsubscribe
+
+  /**
+   * Cómo pedir la historia de un símbolo, o `null` si la fuente activa no la
+   * sirve.
+   *
+   * Devuelve la función y no los datos a propósito: así React no se entera de
+   * si manda Binance o Kraken —que es el motivo de que `transport.ts` sea una
+   * interfaz— y la ficha solo tiene que preguntar si hay historia o no.
+   */
+  getHistoryFetcher(): FetchHistory | null
 
   /**
    * Congela lo que se ve, para poder leer una fila.
@@ -88,6 +99,15 @@ export type FeedSourceConfig = {
    * opcional y no un hueco que rellenar con una función vacía.
    */
   fetchSnapshot?: FetchSnapshot
+  /**
+   * La historia de un símbolo, cuando la fuente la sirve.
+   *
+   * Opcional por lo mismo que `fetchSnapshot`: Kraken tiene su propio `OHLC` y
+   * haría falta otro normalizador, así que hoy solo la trae Binance. Que sea
+   * opcional es lo que permite a la ficha **decirlo** en vez de enseñar un
+   * recuadro vacío cuando el respaldo está al mando.
+   */
+  fetchHistory?: FetchHistory
   /** Contra qué cotiza esta fuente: USDT en Binance, USD en Kraken. */
   quoteAsset: string
   /** Si abre streams de operaciones de los pares más líquidos. */
@@ -472,6 +492,12 @@ export const createFeed: CreateFeed = ({
       return () => {
         pauseListeners.delete(listener)
       }
+    },
+
+    getHistoryFetcher() {
+      // La activa, no la primera: si Binance no respondió y manda Kraken, aquí
+      // no hay historia que pedir y la ficha tiene que poder decirlo.
+      return active?.fetchHistory ?? null
     },
 
     getConnectionState() {

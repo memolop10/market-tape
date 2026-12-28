@@ -78,6 +78,7 @@ memoria. Lo que había aquí antes no era correcto; lo que sigue sí.
 | Para qué | Fuente | Qué entrega |
 | --- | --- | --- |
 | Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | El universo completo: **3.779 símbolos** y **1,9 MB** sin filtrar. Con precio de verdad hay **3.167**: los otros 612 son pares retirados que llegan con todo a cero. En USDT, 741 |
+| La gráfica de la ficha | `GET api.binance.com/api/v3/klines` | Una hora en velas de un minuto: 60 puntos, peso 2 por petición contra un tope de 6.000 por minuto. Se pide al abrir una fila |
 | Refresco de la tabla | `wss://stream.binance.com:9443/ws/!miniTicker@arr` | Un paquete **por segundo** con los símbolos que se movieron: **~54 por paquete**, ~41 actualizaciones/s, 435 símbolos distintos en 30 s |
 | El caudal de verdad | `<símbolo>@bookTicker` | Mejor compra y mejor venta cada vez que cambian: **944 mensajes/s con 200 pares**, medido el 28 de diciembre |
 | Las operaciones | `wss://stream.binance.com:9443/ws/<símbolo>@trade` | Cada cruce individual, **sin límite de frecuencia**. BTCUSDT ~15/s, ETHUSDT ~10/s, XRPUSDT ~0,7/s |
@@ -216,11 +217,27 @@ es publicable aunque se pare a la mitad.
       spread. La profundidad vuelve a la fase 5, que es donde hay una escalera
       que dibujar.
       *Queda enseñable: los números que respaldan la palabra «rendimiento».*
-- [ ] **Fase 5 — El detalle.** Ficha del instrumento con el stream `@trade`,
-      sparkline y profundidad de mercado. La profundidad conviene adelantarla:
-      `@depth@100ms` es la única palanca medida que lleva el caudal a mil
-      mensajes por segundo, así que la fase 4 la necesita para tener algo que
-      medir.
+- [ ] **Fase 5 — El detalle.** Lo que queda de esta fase es **menos de lo que
+      decía**, y por dos motivos:
+      - La **gráfica ya está hecha**, y fuera de esta fase: la ficha se abre con
+        clic o con Entrar y enseña la última hora en velas de un minuto, pedida
+        por REST a `api/v3/klines` al abrirla. No se acumula del stream a
+        propósito —el almacén guarda el último precio de cada símbolo, no una
+        serie, y guardar una por los 3.167 sería memoria y trabajo por mensaje
+        para dibujar uno—. Comprobado en el navegador con 1.076 mensajes por
+        segundo entrando: **cero mutaciones en el SVG** mientras la celda del
+        precio vivo mutaba catorce veces. El `sparkline` de esta fase, por
+        tanto, ya no está pendiente.
+      - La **profundidad vuelve a ser lo que siempre fue**: la escalera del
+        detalle. Dejó de ser urgente cuando la fase 4 midió que la palanca del
+        caudal es `@bookTicker` y no `@depth@100ms`.
+
+      Queda entonces: la **cinta de operaciones** —los `@trade` ya llegan y el
+      almacén ya los guarda, pero nadie los lee— y la **escalera de
+      profundidad**, que es la cara: obliga a mantener el libro local con foto
+      REST y control de secuencia. Y con ellas lo que de verdad falta por
+      demostrar, que es **soltar suscripciones**: hoy la ficha no pide ningún
+      stream al abrirse, así que todavía no prueba que los suelte al cerrarse.
       *Es lo primero que se recorta si el tiempo aprieta.*
 - [x] **Fase 6 — El portafolio.** El Pokédex salió de
       `src/data/projects.ts` y en su sitio está la tarjeta de Market Tape, con
