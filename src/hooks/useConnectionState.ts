@@ -1,16 +1,25 @@
 /**
- * El estado de la conexión, para la insignia. Fase 3.
+ * El estado de la conexión, para la insignia.
  *
- * Esto sí es estado de React normal y no tiene nada de malo: cambia cuando el
- * socket se abre, se cae o se rinde, o sea unas pocas veces por sesión. Meterlo
- * en el almacén externo por simetría sería aplicar la solución del caudal a algo
- * que no lo es.
- *
- * La única sutileza es la frescura: «vivo» depende de cuánto hace que llegó el
- * último mensaje, así que hay un reloj de un segundo mientras la conexión está
- * abierta. Uno solo, aquí, y no uno por componente que quiera saberlo.
+ * Esto sí es estado de baja frecuencia y no tiene nada de malo: cambia cuando el
+ * socket se abre, se cae o se rinde. El transporte además refresca la hora del
+ * último mensaje como mucho una vez por segundo, así que esta suscripción no
+ * puede provocar más de un render por segundo pase lo que pase con el caudal.
  */
 
+import { useCallback, useSyncExternalStore } from 'react'
+import { useMarketFeed } from '@/hooks/useMarketStore'
 import type { ConnectionState } from '@/market/types'
 
-export type UseConnectionState = () => ConnectionState
+export function useConnectionState(): ConnectionState {
+  const feed = useMarketFeed()
+
+  const subscribe = useCallback(
+    (listener: () => void) => feed.onConnectionChange(listener),
+    [feed],
+  )
+
+  const getSnapshot = useCallback(() => feed.getConnectionState(), [feed])
+
+  return useSyncExternalStore(subscribe, getSnapshot)
+}

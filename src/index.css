@@ -1,1 +1,69 @@
 @import 'tailwindcss';
+
+/*
+ * El parpadeo de las celdas.
+ *
+ * Vive en CSS y no en JavaScript a propósito: es una animación que corre en el
+ * compositor del navegador y no cuesta nada por cuadro, mientras que quitar una
+ * clase con un temporizador serían treinta temporizadores vivos con la tabla
+ * moviéndose. Se reinicia desde el componente cambiando la `key` del `span`.
+ */
+@keyframes flash-up {
+  from {
+    background-color: color-mix(in oklab, var(--color-emerald-500) 35%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes flash-down {
+  from {
+    background-color: color-mix(in oklab, var(--color-rose-500) 35%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+.flash-up,
+.flash-down {
+  border-radius: 0.25rem;
+  padding-inline: 0.25rem;
+}
+
+.flash-up {
+  animation: flash-up 400ms ease-out;
+}
+
+.flash-down {
+  animation: flash-down 400ms ease-out;
+}
+
+/*
+ * Criterio del proyecto: `prefers-reduced-motion` apaga el parpadeo y el color
+ * se queda, porque el color es el dato y no el adorno.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .flash-up,
+  .flash-down {
+    animation: none;
+  }
+  .flash-up {
+    color: var(--color-emerald-400);
+  }
+  .flash-down {
+    color: var(--color-rose-400);
+  }
+}
+
+body {
+  background-color: var(--color-zinc-950);
+  color: var(--color-zinc-100);
+}
+
+/* El foco tiene que verse: es uno de los criterios de accesibilidad. */
+:focus-visible {
+  outline: 2px solid var(--color-sky-400);
+  outline-offset: 2px;
+}

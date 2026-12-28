@@ -84,7 +84,18 @@ export type CreateQuoteStore = (initial?: {
  */
 const DEFAULT_SORT: Sort = { key: 'quoteVolume', direction: 'desc' }
 
-const DEFAULT_FILTER: Filter = { query: '', quoteAsset: null }
+/**
+ * Por defecto, solo pares contra USDT. No es una preferencia: es corrección.
+ *
+ * `quoteVolume` está en la moneda de cotización, así que ordenar los 3.162
+ * símbolos juntos compara rupias con dólares. Con la tabla sin filtrar, las
+ * primeras filas eran TONIDR y BTCIDR —894 millones de rupias son unos 55.000
+ * dólares— por delante de BTCUSDT. Son 741 pares, los que de verdad cotizan, y
+ * además son los que mueven mensajes: la perilla del caudal se suscribe a los
+ * más líquidos del índice, así que sin este filtro abría streams `@trade` de
+ * pares que operan una vez cada varios minutos.
+ */
+const DEFAULT_FILTER: Filter = { query: '', quoteAsset: 'USDT' }
 
 /**
  * Las dos respuestas vacías son constantes compartidas, no literales.

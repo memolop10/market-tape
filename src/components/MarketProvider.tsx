@@ -4,19 +4,19 @@
  * Todo `src/market/` es React-free a propósito —se prueba sin montar nada—, así
  * que hace falta un punto de contacto. Este.
  *
- * La trampa que esta pieza tiene que resolver: `StrictMode` monta, desmonta y
- * vuelve a montar en desarrollo. Si el feed se creara en el cuerpo del
- * componente, eso serían dos sockets abiertos, dos juegos de suscripciones y un
- * caudal duplicado que además falsearía las mediciones de la fase 4. El feed se
- * crea una vez y el desmontaje real lo cierra.
- *
- * Exporta el contexto junto al proveedor a propósito: el `hook` que lo lee vive
- * en `hooks/useMarketStore.ts` porque mezclar componente y `hook` en el mismo
- * archivo rompe el refresco en caliente, y `exhaustive-deps` no avisa de eso.
+ * La trampa que esta pieza resuelve: `StrictMode` monta, desmonta y vuelve a
+ * montar en desarrollo. Si el feed se creara en el cuerpo del componente, eso
+ * serían dos sockets abiertos, dos juegos de suscripciones y un caudal
+ * duplicado que además falsearía las mediciones de la fase 4. Se crea una vez,
+ * en una referencia, y el desmontaje lo cierra de verdad.
  */
 
-import type { ReactNode } from 'react'
-import type { Feed } from '@/market/feed'
+import { useEffect, useState, type ReactNode } from 'react'
+import { createBinanceTransport } from '@/market/binance/socket'
+import { fetchSnapshot } from '@/market/binance/snapshot'
+import { createFeed, type Feed } from '@/market/feed'
+import { readRenderMode } from '@/config'
+import { MarketContext } from '@/components/marketContext'
 
 export type MarketProviderProps = {
   children: ReactNode
@@ -25,4 +25,31 @@ export type MarketProviderProps = {
    * buffer desactivado entra por aquí sin tocar un solo componente.
    */
   feed?: Feed
+}
+
+export function MarketProvider({ children, feed }: MarketProviderProps) {
+  // `useState` con función y no `useRef`: el inicializador perezoso corre una
+  // sola vez, y leer una referencia durante el render está prohibido —con razón,
+  // porque el render puede repetirse y descartarse—.
+  const [active] = useState<Feed>(
+    () =>
+      feed ??
+      createFeed({
+        transport: createBinanceTransport(),
+        fetchSnapshot,
+        // El modo se lee una vez, aquí, y baja como configuración. Ningún
+        // componente vuelve a mirar la URL.
+        applyMode:
+          readRenderMode(window.location.search) === 'full' ? 'immediate' : 'buffered',
+      }),
+  )
+
+  useEffect(() => {
+    void active.start()
+    return () => {
+      active.stop()
+    }
+  }, [active])
+
+  return <MarketContext value={active}>{children}</MarketContext>
 }

@@ -8,9 +8,11 @@ Quinto proyecto del portafolio de Guillermo López Vargas
 El plan completo —decisiones, fases y pendientes— está en [PLAN.md](./PLAN.md);
 léelo antes de proponer nada.
 
-Estado actual: **fase 0 cerrada, sin código de producto**. El andamiaje, la CI,
-el `netlify.toml` y la verificación de los endpoints están hechos; `src/App.tsx`
-sigue siendo un marcador de posición. Lo siguiente es la fase 1, la tubería.
+Estado actual: **la fase 1 funciona en pantalla**. `npm run dev` enseña treinta
+pares contra USDT moviéndose en vivo, con la insignia de conexión y el panel de
+cifras. Falta la fase 2 entera —virtualización, filtro y orden por columna— y la
+reconexión de la fase 3. De la fase 4 está hecha la mitad que no necesita
+pantalla: el cronómetro, `?render=full` y las métricas del navegador.
 
 ## Órdenes
 
@@ -69,12 +71,12 @@ usar rompe tipos y lint a la vez.
 | `market/binance/schema.ts` | El Zod de la foto REST, único sitio que valida. **Implementado** |
 | `market/binance/snapshot.ts` | La foto y el resync: de texto validado a `Quote[]`. **Implementado** |
 | `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar. **Implementado** |
-| `market/binance/socket.ts` | El transporte de Binance: lotes de `SUBSCRIBE`, espera creciente |
+| `market/binance/socket.ts` | El transporte: lotes de `SUBSCRIBE`. **Implementado**, sin reconexión (fase 3) |
 | `market/transport.ts` | La interfaz que permite meter Kraken en la fase 3 sin tocar el almacén |
 | `market/buffer.ts` | Acumula por símbolo y vacía una vez por cuadro. **Implementado** |
 | `market/store.ts` | El almacén externo: suscripción por clave. Es el proyecto. **Implementado** |
 | `market/sort.ts` | El índice filtrado y ordenado, recalculado dentro del vaciado. **Implementado** |
-| `market/feed.ts` | El cableado de todo lo anterior y el interruptor de `?render=full` |
+| `market/feed.ts` | El cableado y el interruptor de `?render=full`. **Implementado** |
 | `lib/virtual.ts` | La ventana visible: una división y un `translateY` |
 | `lib/format.ts` | Precios, porcentajes y volúmenes, con los `Intl` cacheados. **Implementado** |
 | `config.ts` | Las perillas con su porqué, y `readRenderMode` para `?render=full`. **Implementado** |
@@ -88,23 +90,23 @@ precio. Suscribir la fila renderizaría sus cinco celdas en cada llegada.
 
 | Archivo | Qué es | Se suscribe a |
 | --- | --- | --- |
-| `components/MarketProvider.tsx` | Donde React toca el caudal. Un feed por aplicación, aunque `StrictMode` monte dos veces | — |
-| `components/QuoteCell.tsx` | **El único componente suscrito al caudal** | Un campo de un símbolo |
-| `components/TapeRow.tsx` | Fila tonta con `memo`: no sabe su precio | — |
-| `components/TapeTable.tsx` | Contenedor con scroll y ventana visible | El índice |
+| `components/MarketProvider.tsx` | Donde React toca el caudal. **Implementado** (el contexto vive en `marketContext.ts`) | — |
+| `components/QuoteCell.tsx` | **El único componente suscrito al caudal. Implementado** | Un campo de un símbolo |
+| `components/TapeRow.tsx` | Fila tonta con `memo`: no sabe su precio. **Implementado** | — |
+| `components/TapeTable.tsx` | **Implementado** a treinta filas; la ventana visible es la fase 2 | El índice |
 | `components/TapeHeader.tsx` | Columnas y orden, con `aria-sort` | — |
 | `components/FilterBar.tsx` | Filtro y moneda de cotización, sin rebote | — |
-| `components/ConnectionBadge.tsx` | Vivo, mudo, reconectando o caído. Nunca miente | El estado de conexión |
+| `components/ConnectionBadge.tsx` | Vivo, mudo, reconectando o caído. **Implementado** | El estado de conexión |
 | `components/TableStatus.tsx` | Cargando, sin resultados o sin fuente. Sin maniquíes | — |
-| `components/StatsPanel.tsx` | Las cifras de la fase 4, a 1 Hz | Las estadísticas |
+| `components/StatsPanel.tsx` | Las cifras de la fase 4, a 1 Hz. **Implementado** | Las estadísticas |
 | `components/SymbolDetail.tsx` | Ficha del instrumento; pide y **suelta** suscripciones | — |
 | `components/TradeTape.tsx` | La cinta de operaciones: lo único que no coalesce | Las operaciones |
-| `hooks/useMarketStore.ts` | El almacén desde el contexto | — |
-| `hooks/useQuoteField.ts` | El `useSyncExternalStore` de la celda | Un campo |
-| `hooks/useVisibleIndex.ts` | El orden ya filtrado | El índice |
+| `hooks/useMarketStore.ts` | El feed y el almacén desde el contexto. **Implementado** | — |
+| `hooks/useQuoteField.ts` | El `useSyncExternalStore` de la celda. **Implementado** | Un campo |
+| `hooks/useVisibleIndex.ts` | El orden ya filtrado. **Implementado** | El índice |
 | `hooks/useVirtualWindow.ts` | Convierte el scroll en un render por cuadro | — |
-| `hooks/useConnectionState.ts` | Estado de conexión y frescura, con un solo reloj | — |
-| `hooks/useStoreStats.ts` | Las cifras, a 1 Hz | Las estadísticas |
+| `hooks/useConnectionState.ts` | Estado de conexión. **Implementado** (el reloj de la frescura vive en la insignia) | — |
+| `hooks/useStoreStats.ts` | Las cifras, a 1 Hz. **Implementado** | Las estadísticas |
 | `hooks/useTrades.ts` | Las operaciones del símbolo abierto | Las operaciones |
 | `hooks/useRowNavigation.ts` | Teclado sobre una tabla virtualizada | — |
 
@@ -168,6 +170,13 @@ fase todavía no ha tomado.
   repartido —0 % fundido con 2.000 pares, 30 % con 20—, porque dos mensajes del
   mismo símbolo rara vez caen en el mismo cuadro. No presumas del número
   equivocado: el factor de 16 está en cuántas veces hay que reaccionar.
+- **`quoteVolume` está en la moneda de cotización, así que no se pueden
+  comparar pares de monedas distintas.** Con la tabla sin filtrar, las primeras
+  filas eran TONIDR y BTCIDR: 894 millones de rupias son unos 55.000 dólares y
+  ordenaban por encima de BTCUSDT. Por eso el filtro por defecto es `USDT`. No es
+  cosmético: la perilla del caudal se suscribe a los más líquidos **del índice**,
+  así que sin el filtro abría doscientos streams `@trade` de pares que operan
+  una vez cada varios minutos —47 mensajes por segundo en vez de 265—.
 - **Topes de Binance:** 1.024 streams por conexión y 5 mensajes entrantes por
   segundo. Las suscripciones van en pocos lotes grandes, nunca una por símbolo.
 - En la terminal, el `!` de `!miniTicker@arr` tiene significado en bash: la URL
