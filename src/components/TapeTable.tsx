@@ -5,6 +5,10 @@
  * caudal y nadie tocando nada, este componente no renderiza: renderizan las
  * celdas visibles, que son unas veinte de las 3.162 filas que dice tener.
  *
+ * La excepción es `?render=full`, y es a propósito: ahí sí se suscribe a «algo
+ * cambió» y renderiza con cada mensaje, porque el antes que el proyecto presume
+ * tiene que ser ejecutable y no una descripción.
+ *
  * El montaje es el clásico y cabe en tres cajas: un contenedor con scroll, un
  * espaciador que mide lo que mediría la tabla entera —para que la barra no
  * mienta— y un bloque con las filas pintadas empujado con `translateY`.
@@ -15,6 +19,7 @@ import { TapeHeader } from '@/components/TapeHeader'
 import { TapeRow } from '@/components/TapeRow'
 import { OVERSCAN_ROWS, ROW_HEIGHT } from '@/config'
 import { useRowNavigation } from '@/hooks/useRowNavigation'
+import { useBruteForce, useStoreVersion } from '@/hooks/useBruteForce'
 import { useVirtualWindow } from '@/hooks/useVirtualWindow'
 import { useVisibleIndex } from '@/hooks/useVisibleIndex'
 import type { Sort } from '@/market/types'
@@ -26,6 +31,13 @@ export type TapeTableProps = {
 
 export function TapeTable({ sort, onSortChange }: TapeTableProps) {
   const index = useVisibleIndex()
+
+  // Cero en el modo normal, y entonces esta tabla no renderiza porque llegue un
+  // precio. Con `?render=full` sube con cada lote, baja como prop a las filas y
+  // les rompe el `memo`: un render del árbol por mensaje, que es la versión
+  // ingenua y la mitad que hay que poder enseñar.
+  const tick = useStoreVersion()
+  const bruteForce = useBruteForce()
   const { range, containerRef, scrollToIndex } = useVirtualWindow({
     rowCount: index.length,
     rowHeight: ROW_HEIGHT,
@@ -57,7 +69,13 @@ export function TapeTable({ sort, onSortChange }: TapeTableProps) {
     row.focus()
   }, [focusRequest, focusedIndex, range.start, range.end])
 
-  const visible = index.slice(range.start, range.end)
+  // La otra mitad del antes: la versión ingenua tampoco virtualiza, así que en
+  // `?render=full` se pintan las 741 filas y no las 29 que caben. Las dos
+  // decisiones se desactivan juntas porque juntas se tapan: con la ventana
+  // puesta, renderizar 29 filas por mensaje no le cuesta nada a una máquina de
+  // hoy, y el antes saldría tan bueno como el después.
+  const visible = bruteForce ? index : index.slice(range.start, range.end)
+  const first = bruteForce ? 0 : range.start
 
   return (
     <div
@@ -80,10 +98,10 @@ export function TapeTable({ sort, onSortChange }: TapeTableProps) {
         <div style={{ height: range.totalHeight }}>
           <div
             role="rowgroup"
-            style={{ transform: `translateY(${range.offsetY}px)` }}
+            style={{ transform: `translateY(${bruteForce ? 0 : range.offsetY}px)` }}
           >
             {visible.map((symbol, position) => {
-              const absolute = range.start + position
+              const absolute = first + position
               return (
                 <TapeRow
                   key={symbol}
@@ -91,6 +109,7 @@ export function TapeTable({ sort, onSortChange }: TapeTableProps) {
                   index={absolute}
                   focused={absolute === focusedIndex}
                   onFocus={setFocusedIndex}
+                  tick={tick}
                 />
               )
             })}

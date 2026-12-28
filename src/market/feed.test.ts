@@ -31,6 +31,7 @@ function quote(symbol: string, fields: Partial<Quote> = {}): Quote {
 type FakeTransport = Transport & {
   emit: (event: StreamEvent) => void
   goLive: () => void
+  reconnecting: () => void
   die: () => void
   subscriptions: Subscriptions | null
   started: number
@@ -80,6 +81,7 @@ function fakeTransport(source: ConnectionState['source']): FakeTransport {
       for (const listener of events) listener(event)
     },
     goLive: () => setState('live'),
+    reconnecting: () => setState('reconnecting'),
     die: () => setState('offline'),
   }
   return transport
@@ -224,6 +226,187 @@ describe('createFeed con respaldo', () => {
     expect(binance.subscriptions?.trades).toEqual(['AUSDT', 'BUSDT'])
   })
 
+  describe('cuando la fuente se cae y vuelve', () => {
+    // La mitad de la reconexión que casi nadie hace: mientras no había conexión
+    // el mercado siguió moviéndose, así que el stream reanudado solo trae lo que
+    // cambie a partir de ahora. Sin la foto, los pares que se movieron durante
+    // el hueco se quedarían con el precio de antes de la caída, en verde.
+    it('pide la foto otra vez al recuperarse', async () => {
+      const binance = fakeTransport('binance')
+      const store = createQuoteStore()
+      const foto = vi.fn(async () => [quote('BTCUSDT')])
+      const feed = createFeed({
+        store,
+        sources: [{ transport: binance, fetchSnapshot: foto, quoteAsset: 'USDT' }],
+      })
+
+      const arranque = feed.start()
+      binance.goLive()
+      await arranque
+      expect(foto).toHaveBeenCalledTimes(1)
+
+      binance.reconnecting()
+      binance.goLive()
+      await vi.waitFor(() => expect(foto).toHaveBeenCalledTimes(2))
+    })
+
+    // Un parpadeo del socket que ni siquiera llegó a reconectar no justifica
+    // traerse 1,9 MB otra vez.
+    it('no la pide si nunca llegó a perder la conexión', async () => {
+      const binance = fakeTransport('binance')
+      const foto = vi.fn(async () => [quote('BTCUSDT')])
+      const feed = createFeed({
+        sources: [{ transport: binance, fetchSnapshot: foto, quoteAsset: 'USDT' }],
+      })
+
+      const arranque = feed.start()
+      binance.goLive()
+      await arranque
+
+      binance.goLive()
+
+      expect(foto).toHaveBeenCalledTimes(1)
+    })
+
+    // Kraken manda una foto nueva al resuscribirse, así que pedirla sería
+    // trabajo de más.
+    it('no pide foto a una fuente que no la sirve', async () => {
+      const kraken = fakeTransport('kraken')
+      const feed = createFeed({
+        sources: [{ transport: kraken, quoteAsset: 'USD' }],
+      })
+
+      const arranque = feed.start()
+      kraken.goLive()
+      await arranque
+
+      kraken.reconnecting()
+      kraken.goLive()
+
+      // Basta con que no lance: no hay foto que pedir.
+      expect(feed.getConnectionState().source).toBe('kraken')
+    })
+
+    it('salta al respaldo cuando la principal agota sus reintentos', async () => {
+      const binance = fakeTransport('binance')
+      const kraken = fakeTransport('kraken')
+      const feed = createFeed({
+        sources: [
+          {
+            transport: binance,
+            fetchSnapshot: async () => [quote('BTCUSDT')],
+            quoteAsset: 'USDT',
+          },
+          { transport: kraken, quoteAsset: 'USD' },
+        ],
+      })
+
+      const arranque = feed.start()
+      binance.goLive()
+      await arranque
+
+      binance.die()
+      kraken.goLive()
+
+      await vi.waitFor(() =>
+        expect(feed.getConnectionState().source).toBe('kraken'),
+      )
+    })
+  })
+
+  // Abandonar una fuente le deja el estado congelado en lo último que dijo, y lo
+  // último suele ser «conectando». Sin esto, con las dos fuentes caídas la
+  // insignia se quedaba en «Conectando…» para siempre.
+  it('dice que no hay conexión cuando se acaban las fuentes', async () => {
+    const binance = fakeTransport('binance')
+    const kraken = fakeTransport('kraken')
+    const avisos: string[] = []
+    const feed = createFeed({
+      sources: [
+        {
+          transport: binance,
+          fetchSnapshot: async () => {
+            throw new Error('sin red')
+          },
+          quoteAsset: 'USDT',
+        },
+        {
+          transport: kraken,
+          fetchSnapshot: async () => {
+            throw new Error('sin red')
+          },
+          quoteAsset: 'USD',
+        },
+      ],
+    })
+    feed.onConnectionChange((state) => avisos.push(state.phase))
+
+    const arranque = feed.start()
+    binance.goLive()
+    kraken.goLive()
+    await arranque
+
+    expect(feed.getConnectionState().phase).toBe('offline')
+    expect(avisos.at(-1)).toBe('offline')
+  })
+
+  // Si devolviera un objeto nuevo en cada llamada, `useSyncExternalStore`
+  // entraría en el bucle que React denuncia con «getSnapshot should be cached».
+  it('devuelve siempre el mismo estado mientras no cambie nada', async () => {
+    const binance = fakeTransport('binance')
+    const feed = createFeed({
+      sources: [
+        {
+          transport: binance,
+          fetchSnapshot: async () => {
+            throw new Error('sin red')
+          },
+          quoteAsset: 'USDT',
+        },
+      ],
+    })
+
+    const arranque = feed.start()
+    binance.goLive()
+    await arranque
+
+    expect(feed.getConnectionState()).toBe(feed.getConnectionState())
+  })
+
+  // Devolver a Binance a quien acabó en Kraken por una caída pasajera: por eso
+  // el reintento empieza por la primera fuente y no por la activa.
+  it('el reintento manual vuelve a empezar por la fuente preferida', async () => {
+    const binance = fakeTransport('binance')
+    const kraken = fakeTransport('kraken')
+    let fallar = true
+    const feed = createFeed({
+      sources: [
+        {
+          transport: binance,
+          fetchSnapshot: async () => {
+            if (fallar) throw new Error('451')
+            return [quote('BTCUSDT')]
+          },
+          quoteAsset: 'USDT',
+        },
+        { transport: kraken, quoteAsset: 'USD' },
+      ],
+    })
+
+    const arranque = feed.start()
+    binance.goLive()
+    kraken.goLive()
+    await arranque
+    expect(feed.getConnectionState().source).toBe('kraken')
+
+    fallar = false
+    const reintento = feed.retry()
+    binance.goLive()
+    await reintento
+
+    expect(feed.getConnectionState().source).toBe('binance')
+  })
+
   it('no deja ninguna fuente abierta al parar', async () => {
     const binance = fakeTransport('binance')
     const kraken = fakeTransport('kraken')
@@ -277,5 +460,140 @@ describe('createFeed con respaldo', () => {
 
     // Todavía no: el vaciado espera al cuadro.
     expect(aplicar).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * La pausa, que es la pieza de la fase 4 que hace demostrable todo lo demás:
+ * sin congelar la cinta no se puede leer una fila ni comparar dos modos sin
+ * recargar.
+ *
+ * Todas estas pruebas corren en `immediate`, el modo que vacía en el acto. No es
+ * por comodidad: es el caso que más cuesta: si la pausa aguanta al modo que
+ * aplica cada mensaje sin esperar al cuadro, con `buffered` aguanta sola.
+ */
+describe('la pausa', () => {
+  async function conFuente() {
+    const binance = fakeTransport('binance')
+    const store = createQuoteStore()
+    const feed = createFeed({
+      store,
+      applyMode: 'immediate',
+      sources: [
+        {
+          transport: binance,
+          fetchSnapshot: async () => [quote('BTCUSDT', { last: 100 })],
+          quoteAsset: 'USDT',
+        },
+      ],
+    })
+
+    const arranque = feed.start()
+    binance.goLive()
+    await arranque
+
+    return { binance, store, feed }
+  }
+
+  it('deja de aplicar precios al almacén sin cerrar la conexión', async () => {
+    const { binance, store, feed } = await conFuente()
+
+    feed.pause()
+    binance.emit({
+      type: 'quotes',
+      patches: [{ symbol: 'BTCUSDT', last: 200, updatedAt: 2_000 }],
+    })
+
+    expect(store.getQuote('BTCUSDT')?.last).toBe(100)
+    // El socket ni se entera: pausar es dejar de vaciar el buffer, no
+    // desconectar. Reanudar no tiene que esperar a ningún apretón de manos.
+    expect(binance.stopped).toBe(0)
+    expect(feed.isPaused()).toBe(true)
+  })
+
+  // El argumento del PLAN, comprobado: al reanudar no cae ninguna avalancha
+  // porque el buffer ya fundió por símbolo mientras nadie miraba.
+  it('reanudar entrega un solo lote con el último precio de cada símbolo', async () => {
+    const { binance, store, feed } = await conFuente()
+    const aplicar = vi.spyOn(store, 'applyUpdates')
+
+    feed.pause()
+    for (const [last, updatedAt] of [
+      [101, 2_100],
+      [102, 2_200],
+      [103, 2_300],
+    ]) {
+      binance.emit({ type: 'quotes', patches: [{ symbol: 'BTCUSDT', last, updatedAt }] })
+    }
+
+    feed.resume()
+
+    expect(aplicar).toHaveBeenCalledTimes(1)
+    expect(store.getQuote('BTCUSDT')?.last).toBe(103)
+    expect(feed.isPaused()).toBe(false)
+  })
+
+  // La foto no pasa por el buffer, se siembra, así que es la única que podía
+  // colarse por debajo de la pausa y repintar la tabla entera.
+  it('retiene la foto que llega durante la pausa', async () => {
+    const { binance, store, feed } = await conFuente()
+
+    feed.pause()
+    binance.emit({ type: 'snapshot', quotes: [quote('ETHUSDT', { last: 7 })] })
+
+    expect(store.getQuote('ETHUSDT')).toBeUndefined()
+
+    feed.resume()
+
+    expect(store.getQuote('ETHUSDT')?.last).toBe(7)
+  })
+
+  // Cada fuente cotiza contra otra moneda, así que al saltar a Kraken los pares
+  // congelados en pantalla dejan de existir. Mantener la pausa dejaría la tabla
+  // vacía con el botón diciendo «Reanudar».
+  it('se deshace al cambiar de fuente', async () => {
+    const binance = fakeTransport('binance')
+    const kraken = fakeTransport('kraken')
+    const avisos: boolean[] = []
+    const feed = createFeed({
+      sources: [
+        {
+          transport: binance,
+          fetchSnapshot: async () => [quote('BTCUSDT')],
+          quoteAsset: 'USDT',
+        },
+        { transport: kraken, quoteAsset: 'USD' },
+      ],
+    })
+    feed.onPauseChange((paused) => avisos.push(paused))
+
+    const arranque = feed.start()
+    binance.goLive()
+    await arranque
+
+    feed.pause()
+    expect(avisos).toEqual([true])
+
+    binance.die()
+    kraken.goLive()
+
+    await vi.waitFor(() => expect(feed.isPaused()).toBe(false))
+    // Avisado, no solo cambiado: el botón y la insignia leen esto por
+    // suscripción, y sin el aviso se quedarían diciendo «en pausa» sobre una
+    // tabla que ya se mueve.
+    expect(avisos).toEqual([true, false])
+  })
+
+  it('no avisa dos veces de lo mismo', async () => {
+    const { feed } = await conFuente()
+    const avisos: boolean[] = []
+    feed.onPauseChange((paused) => avisos.push(paused))
+
+    feed.pause()
+    feed.pause()
+    feed.resume()
+    feed.resume()
+
+    expect(avisos).toEqual([true, false])
   })
 })

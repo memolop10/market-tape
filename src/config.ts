@@ -49,8 +49,12 @@ export const TRADE_HISTORY = 50
 /**
  * El modo de pintado, que viene de la URL.
  *
- * `full` es la versión de fuerza bruta —un render por mensaje— conservada para
- * poder enseñar el antes en vivo. No es código muerto: es la prueba.
+ * `full` es la versión de fuerza bruta conservada para poder enseñar el antes en
+ * vivo, y apaga las dos decisiones del proyecto a la vez: un render del árbol
+ * por mensaje **y** la tabla entera en el DOM. Apagar solo una no demuestra
+ * nada, y está medido: con la ventana visible puesta, renderizar 29 filas ciento
+ * veintiocho veces por segundo no le cuesta nada a una máquina de hoy. No es
+ * código muerto: es la prueba.
  */
 export type RenderMode = 'tuned' | 'full'
 
@@ -87,3 +91,13 @@ export function readRenderMode(search: string): RenderMode {
  * `USD` está por Kraken: el respaldo cotiza contra dólar, no contra USDT.
  */
 export const QUOTE_ASSETS = ['USDT', 'USD', 'USDC', 'FDUSD', 'BTC', 'ETH', 'BNB', 'EUR', 'TRY'] as const
+
+/**
+ * Pasados estos milisegundos sin un solo mensaje, el dato deja de ser «vivo».
+ *
+ * `!miniTicker@arr` llega una vez por segundo incluso con el mercado quieto, así
+ * que tres segundos de silencio ya son una anomalía y no una pausa. Es lo que
+ * distingue «conectado» de «llegando datos», que no son lo mismo y la interfaz
+ * no puede confundir.
+ */
+export const STALE_AFTER_MS = 3_000

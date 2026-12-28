@@ -7,7 +7,10 @@
  * fuente principal va a responder: tiene que intentarlo y, si no, pasar a la
  * siguiente. Eso es todo lo que hace `start()`.
  *
- * Y aquí vive también el interruptor de `?render=full`: `applyMode`.
+ * Y aquí viven los dos interruptores de la fase 4: `applyMode`, que es el
+ * `?render=full`, y la pausa. Los dos en el mismo sitio y por el mismo motivo:
+ * los dos deciden **cuándo se vacía el buffer**, que es la única palanca que
+ * tiene este proyecto sobre el coste de pintar.
  */
 
 import { WARM_STREAMS } from '@/config'
@@ -15,15 +18,56 @@ import { createFlushScheduler, createUpdateBuffer } from '@/market/buffer'
 import { createQuoteStore, type QuoteStore } from '@/market/store'
 import type { FetchSnapshot } from '@/market/binance/snapshot'
 import type { Subscriptions, Transport, Unsubscribe } from '@/market/transport'
-import type { ConnectionState, StreamEvent } from '@/market/types'
+import type { ConnectionState, Quote, StreamEvent } from '@/market/types'
 
 export type Feed = {
   readonly store: QuoteStore
+  /**
+   * Cómo se aplican los precios, para que la interfaz pueda preguntarlo.
+   *
+   * El modo se lee de la URL una sola vez, al crear el feed, y baja como
+   * configuración: ningún componente vuelve a mirar `location.search`. La tabla
+   * lo consulta para saber si tiene que renderizar como la versión ingenua.
+   */
+  readonly applyMode: ApplyMode
   start(): Promise<void>
   stop(): void
   setSubscriptions(next: Subscriptions): void
+  /**
+   * Vuelve a intentarlo desde la primera fuente.
+   *
+   * Lo pulsa una persona cuando ya se agotaron los reintentos automáticos. No
+   * es lo mismo que `start()` aunque haga lo mismo: tiene su propio nombre
+   * porque el botón que lo llama tiene que existir, y un botón llamado
+   * «arrancar» en una pantalla ya arrancada confunde.
+   */
+  retry(): Promise<void>
   getConnectionState(): ConnectionState
   onConnectionChange(listener: (state: ConnectionState) => void): Unsubscribe
+
+  /**
+   * Congela lo que se ve, para poder leer una fila.
+   *
+   * Pausar es **dejar de vaciar el buffer**, no dejar de pintar: el socket sigue
+   * abierto y los precios siguen entrando, así que reanudar no pierde nada ni
+   * obliga a reconectar. Y no cae ninguna avalancha al volver porque el buffer
+   * funde por símbolo: diez minutos en pausa dejan un parche por símbolo que se
+   * movió, no diez minutos de mensajes.
+   *
+   * Está aquí y no en los componentes por la misma razón por la que el caudal no
+   * pasa por React: si la pausa viviera en la tabla, los precios seguirían
+   * llegando al almacén y cada celda seguiría despertándose para decidir no
+   * pintarse. Congelar arriba es congelar de verdad.
+   */
+  pause(): void
+  resume(): void
+  isPaused(): boolean
+  /**
+   * Canal propio y no el de la conexión: el estado de conexión se compara por
+   * identidad, así que meterle un campo más obligaría a crear un objeto nuevo
+   * en cada lectura —justo el bucle que React denuncia—.
+   */
+  onPauseChange(listener: (paused: boolean) => void): Unsubscribe
 }
 
 /**
@@ -111,14 +155,94 @@ export const createFeed: CreateFeed = ({
   const scheduler = createFlushScheduler(flush)
   let stopped = false
   let offEvent: Unsubscribe | null = null
+  let offState: Unsubscribe | null = null
   let active: FeedSourceConfig | null = null
+
+  /**
+   * El estado que se enseña cuando ya no queda fuente que intentar.
+   *
+   * Hace falta porque abandonar una fuente le deja el estado congelado en lo
+   * último que dijo, y lo último suele ser «conectando». Sin esto, con Binance y
+   * Kraken caídos a la vez la insignia se quedaba en «Conectando…» para siempre
+   * —exactamente la clase de mentira que el proyecto promete no contar—.
+   *
+   * Se guarda el objeto, no se recalcula: quien lo lee compara por identidad, y
+   * devolver uno nuevo en cada llamada es el bucle que React denuncia.
+   */
+  let exhausted: ConnectionState | null = null
+  const connectionListeners = new Set<(state: ConnectionState) => void>()
+
+  let paused = false
+  const pauseListeners = new Set<(paused: boolean) => void>()
+
+  /**
+   * La foto que llegó durante la pausa, si llegó alguna.
+   *
+   * La foto no pasa por el buffer —se siembra—, así que sin retenerla una
+   * reconexión en mitad de la pausa repintaría la tabla entera y la fila que
+   * alguien estaba leyendo daría el salto que la pausa existe para evitar. Se
+   * guarda solo la última: son cotizaciones completas, no parches, y la vieja
+   * no aporta nada.
+   */
+  let heldSnapshot: readonly Quote[] | null = null
+
+  /** La foto, respetando la pausa. */
+  function applySnapshot(quotes: readonly Quote[]) {
+    if (paused) {
+      heldSnapshot = quotes
+      return
+    }
+    store.hydrate(quotes)
+  }
+
+  function setPaused(next: boolean) {
+    if (paused === next) return
+    paused = next
+
+    if (paused) {
+      // Se cancela el cuadro ya pedido. Sin esto, el vaciado en vuelo aplicaría
+      // un último lote **después** de pulsar el botón, y lo que se ve daría el
+      // salto justo en el momento de congelarlo.
+      scheduler.stop()
+    } else {
+      // La foto retenida primero y el buffer después: la foto es la base sobre
+      // la que se funden los parches, y al revés dejaría la tabla con los
+      // precios del momento de la reconexión en vez de los de ahora.
+      if (heldSnapshot) {
+        store.hydrate(heldSnapshot)
+        heldSnapshot = null
+      }
+      flush()
+    }
+
+    for (const listener of pauseListeners) listener(paused)
+  }
+
+  function currentState(): ConnectionState {
+    return exhausted ?? (active ?? sources[0]).transport.getState()
+  }
+
+  function emitConnection() {
+    const state = currentState()
+    for (const listener of connectionListeners) listener(state)
+  }
+
+  // Se escuchan todas las fuentes desde el principio, no solo la activa:
+  // durante el intento de la primera la interfaz tiene que poder contar lo que
+  // pasa, y al saltar de fuente nadie debería tener que volver a suscribirse.
+  const offRelay = sources.map((source) =>
+    source.transport.onStateChange(() => {
+      if (exhausted) return
+      emitConnection()
+    }),
+  )
 
   const onEvent = (event: StreamEvent) => {
     // La foto no pasa por el buffer: se siembra. Un parche de un símbolo que el
     // almacén no conoce se tira, así que si la foto se fundiera con los precios
     // la tabla se quedaría vacía para siempre.
     if (event.type === 'snapshot') {
-      store.hydrate(event.quotes)
+      applySnapshot(event.quotes)
       return
     }
 
@@ -138,11 +262,110 @@ export const createFeed: CreateFeed = ({
       return
     }
 
+    // En pausa el parche ya está en el buffer, que es todo lo que hace falta:
+    // acumularlo cuesta lo mismo que fundirlo con el del cuadro anterior, y
+    // reanudar lo entrega de una sola vez.
+    if (paused) return
+
     // La única diferencia entre el proyecto y la versión que escribiría
     // cualquiera. `immediate` vacía en el acto, así que cada mensaje provoca su
     // propio recorrido del árbol de React; `buffered` espera al cuadro.
     if (applyMode === 'immediate') flush()
     else scheduler.request()
+  }
+
+  /**
+   * Pide la foto otra vez después de una caída.
+   *
+   * Es la mitad de la reconexión que casi nadie hace. Volver a conectar es
+   * fácil; lo que cuesta es asumir que mientras no había conexión **el mercado
+   * siguió moviéndose**, así que el stream reanudado solo trae lo que cambie a
+   * partir de ahora y todo lo que se movió durante el hueco se quedaría con el
+   * precio de antes de la caída, en pantalla y en verde.
+   *
+   * El almacén compara por hora del dato, así que la foto no puede pisar un
+   * precio que ya haya llegado más nuevo por el stream.
+   *
+   * Kraken no necesita esto: al resuscribirse manda una foto él solo.
+   */
+  async function resync(source: FeedSourceConfig) {
+    if (!source.fetchSnapshot) return
+    try {
+      const quotes = await source.fetchSnapshot()
+      if (!stopped) applySnapshot(quotes)
+    } catch {
+      // Si la foto falla, el stream sigue trayendo precios: media tabla al día
+      // es mejor que una tabla vacía. La insignia ya dice lo que hay.
+    }
+  }
+
+  /**
+   * Cuando una fuente se rinde, se prueba la siguiente.
+   *
+   * Solo hacia delante: cada salto mira las fuentes posteriores a la que falló,
+   * así que la cadena termina siempre en vez de girar entre dos fuentes caídas.
+   */
+  async function failover(from: FeedSourceConfig) {
+    const rest = sources.slice(sources.indexOf(from) + 1)
+    if (rest.length === 0 || stopped) return
+    from.transport.stop()
+    for (const next of rest) {
+      if (stopped) return
+      try {
+        await activate(next)
+        return
+      } catch {
+        next.transport.stop()
+      }
+    }
+  }
+
+  function watch(source: FeedSourceConfig) {
+    offState?.()
+    let down = false
+    offState = source.transport.onStateChange((state) => {
+      if (state.phase === 'reconnecting') down = true
+      if (state.phase === 'live' && down) {
+        down = false
+        void resync(source)
+      }
+      if (state.phase === 'offline') void failover(source)
+    })
+  }
+
+  /**
+   * Prueba las fuentes en orden y se queda con la primera que responda.
+   *
+   * Lo usan el arranque y el reintento manual. Que sea el mismo camino importa:
+   * el botón de «reintentar» tiene que poder devolver a Binance a alguien que
+   * acabó en Kraken por una caída pasajera, no dejarlo en el respaldo para
+   * siempre.
+   */
+  async function startSources() {
+    stopped = false
+    exhausted = null
+
+    for (const source of sources) {
+      if (stopped) return
+      try {
+        await activate(source)
+        return
+      } catch {
+        // Se intenta la siguiente. El motivo concreto no se enseña: desde el
+        // navegador, «bloqueado por el país», «sin internet» y «Binance caído»
+        // son indistinguibles, y adivinar cuál es sería mentir con confianza.
+        source.transport.stop()
+      }
+    }
+
+    // Ninguna respondió: se dice una sola vez y con todas las letras.
+    if (stopped) return
+    exhausted = {
+      ...sources[0].transport.getState(),
+      phase: 'offline',
+      retryAt: null,
+    }
+    emitConnection()
   }
 
   async function activate(source: FeedSourceConfig) {
@@ -160,6 +383,13 @@ export const createFeed: CreateFeed = ({
     ])
 
     if (stopped) return
+
+    // Cambiar de fuente deshace la pausa, y no es una excepción incómoda: cada
+    // fuente cotiza contra otra moneda, así que al saltar a Kraken el filtro
+    // pasa a USD y los pares congelados en pantalla dejan de existir en el
+    // universo nuevo. Mantener la pausa dejaría la tabla vacía con el botón
+    // diciendo «reanudar», que es pedirle a alguien que adivine qué pasó.
+    setPaused(false)
     if (quotes) store.hydrate(quotes)
 
     // El filtro por defecto depende de la fuente: Binance cotiza contra USDT y
@@ -178,36 +408,35 @@ export const createFeed: CreateFeed = ({
     }
 
     active = source
+    exhausted = null
+    watch(source)
+    emitConnection()
   }
 
   return {
     store,
+    applyMode,
 
     async start() {
-      stopped = false
-
-      for (const source of sources) {
-        if (stopped) return
-        try {
-          await activate(source)
-          return
-        } catch {
-          // Se intenta la siguiente. El motivo concreto no se enseña: desde el
-          // navegador, «bloqueado por el país», «sin internet» y «Binance caído»
-          // son indistinguibles, y adivinar cuál es sería mentir con confianza.
-          source.transport.stop()
-        }
-      }
-
-      // Ninguna respondió. El estado que quede es el de la última intentada, que
-      // ya dice `offline`: la interfaz lo cuenta y no se inventa una tabla.
+      await startSources()
     },
 
+    async retry() {
+      // Se cierra todo antes de volver a empezar: una fuente a medio reintentar
+      // dispararía su propio temporizador en mitad del arranque nuevo.
+      offState?.()
+      offState = null
+      for (const source of sources) source.transport.stop()
+      await startSources()
+    },
     stop() {
       stopped = true
       scheduler.stop()
       offEvent?.()
       offEvent = null
+      offState?.()
+      offState = null
+      for (const off of offRelay) off()
       for (const source of sources) source.transport.stop()
       active = null
     },
@@ -216,22 +445,38 @@ export const createFeed: CreateFeed = ({
       active?.transport.setSubscriptions(next)
     },
 
+    pause() {
+      setPaused(true)
+    },
+
+    resume() {
+      setPaused(false)
+    },
+
+    isPaused() {
+      return paused
+    },
+
+    onPauseChange(listener) {
+      pauseListeners.add(listener)
+      return () => {
+        pauseListeners.delete(listener)
+      }
+    },
+
     getConnectionState() {
       // Mientras no hay fuente activa, la que manda es **la primera**: es la que
       // se está intentando. Devolver la última decía «kraken» desde el primer
       // render incluso cuando Binance acababa respondiendo, y como la interfaz
       // se entera del cambio de fuente comparando este campo, el selector de
       // moneda se quedaba en USDT con la tabla llena de pares contra dólar.
-      return (active ?? sources[0]).transport.getState()
+      return currentState()
     },
 
     onConnectionChange(listener) {
-      // Se escuchan todas las fuentes, no solo la activa: durante el intento de
-      // la primera, la interfaz tiene que poder decir «conectando» y luego
-      // «sin conexión» sin que nadie vuelva a suscribirse.
-      const offs = sources.map((source) => source.transport.onStateChange(listener))
+      connectionListeners.add(listener)
       return () => {
-        for (const off of offs) off()
+        connectionListeners.delete(listener)
       }
     },
   }

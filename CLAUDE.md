@@ -8,13 +8,15 @@ Quinto proyecto del portafolio de Guillermo López Vargas
 El plan completo —decisiones, fases y pendientes— está en [PLAN.md](./PLAN.md);
 léelo antes de proponer nada.
 
-Estado actual: **fases 1 y 2 funcionando, y el respaldo de Kraken puesto**.
-`npm run dev` enseña los 741 pares contra USDT con scroll fluido, filtro
-instantáneo, orden por columna y teclado; si Binance no responde —está bloqueado
-en EE. UU. y la conexión sale del navegador del visitante— el feed cae solo a
-Kraken y enseña sus 622 pares contra USD. Falta la **reconexión** de la fase 3
-—espera creciente y resync—, la ficha de la fase 5 y el portafolio de la 6. De la
-fase 4 está hecha la mitad que no necesita comparación en vivo.
+Estado actual: **fases 1, 2 y 3 cerradas**. `npm run dev` enseña los 741 pares
+contra USDT con scroll fluido, filtro instantáneo, orden por columna y teclado;
+si Binance no responde —está bloqueado en EE. UU. y la conexión sale del
+navegador del visitante— el feed cae solo a Kraken y enseña sus 622 pares contra
+USD; y si la conexión se corta, reconecta con espera creciente y pide la foto
+otra vez al volver. El sitio ya está conectado en Netlify: cada push a
+`main` se publica solo. De la fase 4 ya está el botón de pausa; falta la
+comparación en vivo contra `?render=full` y las cifras del navegador —INP y
+CLS—. Después, la ficha de la fase 5 y el portafolio de la 6.
 
 ## Órdenes
 
@@ -75,6 +77,7 @@ usar rompe tipos y lint a la vez.
 | `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar. **Implementado** |
 | `market/binance/socket.ts` | El transporte: lotes de `SUBSCRIBE`. **Implementado**, sin reconexión (fase 3) |
 | `market/transport.ts` | La interfaz que deja convivir a las dos fuentes sin que el almacén se entere |
+| `market/reconnect.ts` | La espera creciente con azar, compartida por las dos fuentes. **Implementado** |
 | `market/kraken/endpoints.ts` | Catálogo, socket v2 y la traducción de nombres. **Implementado** |
 | `market/kraken/wire.ts` | Lo que manda Kraken: números de verdad, no texto |
 | `market/kraken/pairs.ts` | El catálogo de pares, porque Kraken no tiene stream de todo el mercado. **Implementado** |
@@ -83,7 +86,7 @@ usar rompe tipos y lint a la vez.
 | `market/buffer.ts` | Acumula por símbolo y vacía una vez por cuadro. **Implementado** |
 | `market/store.ts` | El almacén externo: suscripción por clave. Es el proyecto. **Implementado** |
 | `market/sort.ts` | El índice filtrado y ordenado, recalculado dentro del vaciado. **Implementado** |
-| `market/feed.ts` | El cableado y el interruptor de `?render=full`. **Implementado** |
+| `market/feed.ts` | El cableado y los dos interruptores: `?render=full` y la pausa. **Implementado** |
 | `lib/virtual.ts` | La ventana visible: una división y un `translateY`. **Implementado** |
 | `lib/format.ts` | Precios, porcentajes y volúmenes, con los `Intl` cacheados. **Implementado** |
 | `config.ts` | Las perillas con su porqué, y `readRenderMode` para `?render=full`. **Implementado** |
@@ -106,6 +109,7 @@ precio. Suscribir la fila renderizaría sus cinco celdas en cada llegada.
 | `components/ConnectionBadge.tsx` | Vivo, mudo, reconectando o caído. **Implementado** | El estado de conexión |
 | `components/TableStatus.tsx` | Cargando, sin resultados o sin fuente. **Implementado** | — |
 | `components/StatsPanel.tsx` | Las cifras de la fase 4, a 1 Hz. **Implementado** | Las estadísticas |
+| `components/PauseButton.tsx` | El interruptor de la pausa, con `aria-pressed`. **Implementado** | Si está en pausa |
 | `components/SymbolDetail.tsx` | Ficha del instrumento; pide y **suelta** suscripciones | — |
 | `components/TradeTape.tsx` | La cinta de operaciones: lo único que no coalesce | Las operaciones |
 | `hooks/useMarketStore.ts` | El feed y el almacén desde el contexto. **Implementado** | — |
@@ -114,6 +118,8 @@ precio. Suscribir la fila renderizaría sus cinco celdas en cada llegada.
 | `hooks/useVirtualWindow.ts` | Convierte el scroll en un render por cuadro. **Implementado** | — |
 | `hooks/useConnectionState.ts` | Estado de conexión. **Implementado** (el reloj de la frescura vive en la insignia) | — |
 | `hooks/useStoreStats.ts` | Las cifras, a 1 Hz. **Implementado** | Las estadísticas |
+| `hooks/usePaused.ts` | Un booleano: si la cinta está congelada. **Implementado** | La pausa |
+| `hooks/useBruteForce.ts` | El modo ingenuo de `?render=full` y su contador. **Implementado** | «Algo cambió», solo en `full` |
 | `hooks/useTrades.ts` | Las operaciones del símbolo abierto | Las operaciones |
 | `hooks/useRowNavigation.ts` | Teclado sobre una tabla virtualizada. **Implementado** | — |
 
@@ -188,8 +194,10 @@ fase todavía no ha tomado.
   premisa de la que cuelga toda la virtualización, y basta una variación como
   «+23,35 %» en una columna estrecha para que esa fila mida 42 px en vez de 28 y
   la ventana se desalinee del contenido. De ahí el `white-space: nowrap` de
-  `.tape-row > *` y los anchos de columna fijos, que además son lo que mantiene
-  CLS a cero.
+  `.tape-row > *` y los anchos de columna fijos, que además son lo que deja el
+  CLS en 0,0002 **mientras la tabla se usa**. El CLS de la carga no es cero:
+  son 0,011, y los pone el momento en que el aviso de «cargando» deja sitio a la
+  tabla. Medido, no supuesto.
 - **El foco del teclado no puede decidirse mirando dónde está el foco.** Al
   saltar con `Fin` a la fila 740 de 741, la fila que lo tenía se desmonta al
   salir de la ventana y el foco cae al `body`. Por eso `useRowNavigation` cuenta
@@ -208,6 +216,31 @@ fase todavía no ha tomado.
   USD. El feed cambia el filtro por defecto al activar la fuente; si no, caer al
   respaldo dejaría la tabla vacía con la insignia en verde, que es la peor
   combinación posible porque parece que funciona.
+- **Abandonar una fuente le deja el estado congelado.** Cuando el feed desiste
+  de una y pasa a la siguiente, la abandonada se queda diciendo lo último que
+  dijo, que suele ser «conectando». Con las dos caídas, la insignia se quedaba
+  en «Conectando…» para siempre. Por eso el feed guarda un estado propio de
+  «se acabaron las fuentes» —y lo guarda, no lo recalcula, porque quien lo lee
+  compara por identidad—.
+- **La insignia no puede prometer «la última foto buena» si nunca llegó
+  ninguna**, ni nombrar una sola fuente cuando fallaron las dos. Son dos
+  mentiras pequeñas y las dos aparecieron al probar con la red caída, no
+  leyendo el código.
+- **El «antes» de `?render=full` tiene que apagar las dos decisiones, no una.**
+  Durante mucho tiempo el flag solo cambiaba *cuándo* se vacía el buffer, y
+  medido en el navegador los dos modos daban lo mismo —24 ms de peor
+  interacción, cero tareas largas— porque las celdas seguían suscritas por clave
+  y la ventana visible seguía limitando el render a 29 filas. El antes de verdad
+  renderiza el árbol con cada mensaje **y** pinta las 741 filas: ahí sí se
+  separan, 104 ms contra 24.
+- **La pausa tiene que retener también la foto.** Pausar es dejar de vaciar el
+  buffer, pero la foto no pasa por el buffer —se siembra—, así que una
+  reconexión en mitad de la pausa repintaba la tabla entera y la fila que
+  alguien estaba leyendo daba justo el salto que la pausa existe para evitar.
+  El feed la guarda y la aplica al reanudar, antes del buffer. La excepción es
+  **cambiar de fuente**, que deshace la pausa a propósito: Kraken cotiza contra
+  USD, así que los pares congelados dejan de existir y mantener la pausa dejaría
+  la tabla vacía con el botón diciendo «Reanudar».
 - **Topes de Binance:** 1.024 streams por conexión y 5 mensajes entrantes por
   segundo. Las suscripciones van en pocos lotes grandes, nunca una por símbolo.
 - En la terminal, el `!` de `!miniTicker@arr` tiene significado en bash: la URL

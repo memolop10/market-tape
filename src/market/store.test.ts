@@ -363,4 +363,57 @@ describe('createQuoteStore', () => {
       expect(listener).toHaveBeenCalledTimes(2)
     })
   })
+
+  // El canal del modo de fuerza bruta. Es lo que el proyecto **no** hace, y por
+  // eso tiene prueba: si un día alguien lo usa para algo normal, la tabla entera
+  // volvería a renderizar con cada precio sin que nada parezca roto.
+  describe('el canal de «algo cambió»', () => {
+    it('avisa una vez por lote, traiga un símbolo o cien', () => {
+      const store = createQuoteStore()
+      store.hydrate(
+        Array.from({ length: 100 }, (_, i) => quote(`S${i}USDT`, { quoteVolume: i })),
+      )
+      const listener = vi.fn()
+      store.subscribeAnyChange(listener)
+
+      store.applyUpdates(
+        updates(
+          Array.from({ length: 100 }, (_, i) => ({
+            symbol: `S${i}USDT`,
+            last: 200 + i,
+            updatedAt: 1_100 + i,
+          })),
+        ),
+      )
+
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect(store.getVersion()).toBe(1)
+    })
+
+    // La versión ingenua renderiza porque llegó un mensaje, no porque el mensaje
+    // trajera algo nuevo. Si el contador se saltara los lotes que no mueven
+    // ningún precio, el «antes» saldría mejor de lo que es.
+    it('sube aunque el lote no cambie ningún precio', () => {
+      const store = createQuoteStore()
+      store.hydrate([quote('BTCUSDT')])
+
+      store.applyUpdates(updates([{ symbol: 'BTCUSDT', last: 100, updatedAt: 1_100 }]))
+
+      expect(store.getVersion()).toBe(1)
+      expect(store.getQuote('BTCUSDT')?.last).toBe(100)
+    })
+
+    it('deja de avisar al darse de baja', () => {
+      const store = createQuoteStore()
+      store.hydrate([quote('BTCUSDT')])
+      const listener = vi.fn()
+      const off = store.subscribeAnyChange(listener)
+
+      store.applyUpdates(updates([{ symbol: 'BTCUSDT', last: 101, updatedAt: 1_100 }]))
+      off()
+      store.applyUpdates(updates([{ symbol: 'BTCUSDT', last: 102, updatedAt: 1_200 }]))
+
+      expect(listener).toHaveBeenCalledTimes(1)
+    })
+  })
 })

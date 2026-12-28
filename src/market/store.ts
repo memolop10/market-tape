@@ -53,6 +53,22 @@ export type QuoteStore = {
   getIndex(): readonly SymbolId[]
   subscribeIndex(listener: () => void): Unsubscribe
 
+  /**
+   * Un contador que sube con cada lote aplicado, sin decir qué cambió.
+   *
+   * Existe para una sola cosa, y conviene decirlo aquí para que nadie la use
+   * por comodidad: es la palanca del modo de fuerza bruta de `?render=full`.
+   * Suscribirse a esto es justo lo que el proyecto evita —enterarse de todo en
+   * vez de enterarse de lo tuyo—, y por eso el «antes» que se enseña en vivo
+   * no es un tablero distinto sino este mismo con otra suscripción.
+   *
+   * Es un número y no un objeto porque `useSyncExternalStore` lo compara con
+   * `Object.is`. En el modo normal no se suscribe nadie, así que el coste es
+   * mirar si un conjunto vacío tiene elementos, una vez por cuadro.
+   */
+  getVersion(): number
+  subscribeAnyChange(listener: () => void): Unsubscribe
+
   /** Las últimas operaciones del símbolo, en el orden en que llegaron. */
   getTrades(symbol: SymbolId): readonly Trade[]
   subscribeTrades(symbol: SymbolId, listener: () => void): Unsubscribe
@@ -121,11 +137,13 @@ export const createQuoteStore: CreateQuoteStore = (initial) => {
   const tradeListeners = new Map<SymbolId, Set<() => void>>()
   const indexListeners = new Set<() => void>()
   const statsListeners = new Set<() => void>()
+  const anyListeners = new Set<() => void>()
 
   let sort: Sort = initial?.sort ?? DEFAULT_SORT
   let filter: Filter = initial?.filter ?? DEFAULT_FILTER
   let index: readonly SymbolId[] = EMPTY_INDEX
   let lastStatsNotice = Number.NEGATIVE_INFINITY
+  let version = 0
 
   function subscribeTo(
     registry: Map<SymbolId, Set<() => void>>,
@@ -270,6 +288,13 @@ export const createQuoteStore: CreateQuoteStore = (initial) => {
         for (const symbol of tradedSymbols) notify(tradeListeners.get(symbol))
       })
 
+      // Fuera de `measureFlush` a propósito. Esto dispara el render de la
+      // versión ingenua, y meterlo dentro del cronómetro cargaría ese render en
+      // la cuenta del vaciado: el modo de fuerza bruta saldría peor por partida
+      // doble y la comparación dejaría de ser limpia.
+      version++
+      notify(anyListeners)
+
       maybeNotifyStats()
     },
 
@@ -289,6 +314,17 @@ export const createQuoteStore: CreateQuoteStore = (initial) => {
       indexListeners.add(listener)
       return () => {
         indexListeners.delete(listener)
+      }
+    },
+
+    getVersion() {
+      return version
+    },
+
+    subscribeAnyChange(listener) {
+      anyListeners.add(listener)
+      return () => {
+        anyListeners.delete(listener)
       }
     },
 

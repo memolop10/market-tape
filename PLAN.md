@@ -146,10 +146,10 @@ es publicable aunque se pare a la mitad.
 - [x] **Fase 0 — Andamiaje.** Vite + React 19 + TS, Tailwind v4, ESLint, Vitest
       con jsdom, alias `@/`, scripts. Repo en GitHub, CI en GitHub Actions
       —lint, tipos, pruebas y build—, `netlify.toml` y los cuatro endpoints
-      verificados contra la API en vivo. **Queda una cosa, y es manual:**
-      conectar el repo en el panel de Netlify, como los otros cuatro
-      proyectos.
-- [ ] **Fase 1 — La tubería.** Conexión a `!miniTicker@arr` *y* a un puñado de
+      verificados contra la API en vivo. **Cerrada del todo:** el repo ya está
+      conectado en el panel de Netlify, como los otros cuatro proyectos, y cada
+      push a `main` publica el sitio.
+- [x] **Fase 1 — La tubería.** Conexión a `!miniTicker@arr` *y* a un puñado de
       streams `@trade`, foto inicial por REST, buffer vaciado por
       `requestAnimationFrame`, almacén externo y una tabla corta de treinta
       filas. Sin virtualizar todavía. Dos normalizadores desde el primer día,
@@ -162,16 +162,40 @@ es publicable aunque se pare a la mitad.
       20.748 px exactos.
       *Queda enseñable: los 804 pares en USDT con scroll fluido. Aquí deja de
       ser un demo.*
-- [ ] **Fase 3 — La realidad.** Hecho: el **respaldo de Kraken** —622 pares
-      contra USD, con su catálogo, su socket v2 y su foto por el propio
-      stream— y el estado de la conexión visible. El feed prueba las fuentes en
-      orden y se queda con la que responda, así que el enlace ya no se ve roto
-      desde los países donde Binance está bloqueado. Queda la reconexión con
-      espera creciente y el resync por REST al volver.
+- [x] **Fase 3 — La realidad.** Reconexión con espera creciente —1, 2, 4, 8,
+      16, 30 s, con un cuarto de azar para que mil navegadores no reintenten a
+      la vez y se estrellen contra el tope de conexiones por IP—, resync por
+      REST al volver, respaldo de Kraken y el estado de la conexión visible con
+      su cuenta atrás. El feed prueba las fuentes en orden, salta a la siguiente
+      cuando una agota sus ocho intentos, y cuando no queda ninguna lo dice y
+      ofrece reintentar a mano.
       *Queda enseñable: apagas el wifi y el tablero se comporta.*
-- [ ] **Fase 4 — La prueba.** Medición con `web-vitals`, el modo de fuerza bruta
-      tras `?render=full` y la tabla de antes y después en el README. Pruebas
-      del almacén, del buffer y del cálculo de la ventana visible.
+- [ ] **Fase 4 — La prueba.** Hecho: el cronómetro del vaciado con ventana de un
+      segundo, `web-vitals` cableado, la lectura de `?render=full`, el panel de
+      cifras a 1 Hz y las pruebas del almacén, del buffer y de la ventana
+      visible. Y el **botón de pausa**, que congela la cinta para poder leer una
+      fila: vive en el feed y no en los componentes —pausar es dejar de vaciar el
+      buffer, no dejar de pintar—, al reanudar entrega un solo lote porque el
+      buffer ya fundió por símbolo, retiene la foto que llegue durante la pausa
+      —no pasa por el buffer, así que era lo único que podía colarse por
+      debajo— y se deshace al cambiar de fuente, porque los pares congelados no
+      existen en el universo de Kraken. La insignia lo dice con todas las
+      letras: un tablero congelado con el punto verde rompería el criterio más
+      visible del proyecto.
+      Y **la comparación en vivo**, ya medida y escrita en el README: build de
+      producción, los dos modos seguidos, 29 filas en el DOM contra 741, el peor
+      cuadro de 0,70 ms contra 3,70 y la peor interacción de 24 ms contra 104.
+      Esa medición obligó a corregir el propio `?render=full`: solo cambiaba
+      cuándo se vacía el buffer, y así los dos modos daban lo mismo porque la
+      celda seguía suscrita por clave y la ventana seguía limitando el render a
+      29 filas. Ahora el modo apaga las dos decisiones a la vez.
+      Queda una sola cosa, y es la que de verdad falta: **el caudal de mil
+      mensajes por segundo**. A 140 ninguno de los dos modos produce una tarea
+      larga, así que la diferencia se ve en la tecla y no en la fluidez. La
+      palanca medida es `@depth@100ms`, y para usarla el parseo tiene que dejar
+      de tirar los `depthUpdate` —medir con mensajes que el proyecto descarta
+      sería un truco—. Eso adelanta la profundidad de la fase 5, como ya
+      anticipaba este plan.
       *Queda enseñable: los números que respaldan la palabra «rendimiento».*
 - [ ] **Fase 5 — El detalle.** Ficha del instrumento con el stream `@trade`,
       sparkline y profundidad de mercado. La profundidad conviene adelantarla:

@@ -15,16 +15,18 @@
 import { useState } from 'react'
 import { ConnectionBadge } from '@/components/ConnectionBadge'
 import { FilterBar } from '@/components/FilterBar'
+import { PauseButton } from '@/components/PauseButton'
 import { StatsPanel } from '@/components/StatsPanel'
 import { TableStatus } from '@/components/TableStatus'
 import { TapeTable } from '@/components/TapeTable'
 import { useConnectionState } from '@/hooks/useConnectionState'
-import { useMarketStore } from '@/hooks/useMarketStore'
+import { useMarketFeed, useMarketStore } from '@/hooks/useMarketStore'
 import { useVisibleIndex } from '@/hooks/useVisibleIndex'
 import type { Filter, Sort } from '@/market/types'
 
 export function TapeScreen() {
   const store = useMarketStore()
+  const feed = useMarketFeed()
   const connection = useConnectionState()
   const index = useVisibleIndex()
 
@@ -70,7 +72,10 @@ export function TapeScreen() {
             backend.
           </p>
         </div>
-        <ConnectionBadge />
+        <div className="flex items-center gap-3">
+          <ConnectionBadge />
+          <PauseButton />
+        </div>
       </header>
 
       <div className="mb-3">
@@ -92,6 +97,7 @@ export function TapeScreen() {
                   : 'loading'
             }
             query={filter.query}
+            onRetry={() => void feed.retry()}
           />
         ) : (
           <TapeTable sort={sort} onSortChange={changeSort} />
@@ -108,8 +114,9 @@ export function TapeScreen() {
           </p>
         )}
         <p className="text-xs text-zinc-600">
-          Las flechas recorren la tabla; Inicio y Fin van a los extremos. La ficha
-          del instrumento llega en la fase 5; la reconexión, en la 3.
+          Las flechas recorren la tabla; Inicio y Fin van a los extremos. La pausa
+          congela los precios sin cerrar la conexión: al reanudar entra de una vez
+          todo lo que se movió. La ficha del instrumento llega en la fase 5.
         </p>
       </footer>
     </main>

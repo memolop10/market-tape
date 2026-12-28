@@ -16,9 +16,18 @@ export type TableStatusProps = {
   kind: TableStatusKind
   /** Qué se buscaba, para poder sugerir borrar el filtro en vez de solo avisar. */
   query?: string
+  /**
+   * Reintentar a mano cuando la espera creciente ya se rindió.
+   *
+   * Hace falta porque los reintentos automáticos se agotan a propósito: ocho
+   * intentos son dos minutos, y seguir insistiendo en silencio gastaría batería
+   * y haría creer que lo que se ve es de ahora. Pasado ese punto, la decisión de
+   * volver a intentarlo es de quien mira.
+   */
+  onRetry?: () => void
 }
 
-export function TableStatus({ kind, query }: TableStatusProps) {
+export function TableStatus({ kind, query, onRetry }: TableStatusProps) {
   if (kind === 'loading') {
     return <Mensaje>Pidiendo la foto del mercado…</Mensaje>
   }
@@ -35,10 +44,22 @@ export function TableStatus({ kind, query }: TableStatusProps) {
 
   return (
     <Mensaje>
-      <span className="text-rose-300">Sin conexión con Binance.</span>
+      <span className="text-rose-300">Sin conexión con el mercado.</span>
       <br />
-      Puede estar bloqueado desde tu país. El respaldo de Kraken llega en la
-      fase 3.
+      Se intentó con Binance y con Kraken. Puede ser tu red, o que las dos estén
+      caídas a la vez.
+      {onRetry && (
+        <>
+          <br />
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-3 rounded-md border border-zinc-700 px-3 py-1.5 text-sm text-zinc-200 hover:bg-zinc-800"
+          >
+            Reintentar
+          </button>
+        </>
+      )}
     </Mensaje>
   )
 }

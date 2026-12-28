@@ -9,6 +9,9 @@
  *
  * Si alguna vez hace falta leer un precio aquí para decidir algo —un color de
  * fondo, un icono—, es señal de que ese algo pertenece a una celda.
+ *
+ * La prop `tick` es la única grieta, y está abierta a propósito: es lo que
+ * convierte esta fila en la versión ingenua cuando se pide `?render=full`.
  */
 
 import { memo } from 'react'
@@ -24,6 +27,15 @@ export type TapeRowProps = {
   index: number
   focused: boolean
   onFocus: (index: number) => void
+  /**
+   * El contador de lotes del almacén. **Vale cero y no se mueve** en el modo
+   * normal, que es lo que deja a `memo` hacer su trabajo.
+   *
+   * Con `?render=full` cambia con cada mensaje y rompe el `memo` a propósito:
+   * esta fila y sus cinco celdas vuelven a ejecutarse, que es el coste exacto de
+   * la versión que mete los precios en el estado de React.
+   */
+  tick: number
 }
 
 export const TapeRow = memo(function TapeRow({
