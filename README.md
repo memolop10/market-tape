@@ -15,13 +15,14 @@ para ver el antes en vivo.
 > conexión sale de tu navegador, y eso es exactamente lo que el respaldo existe
 > para resolver. La insignia dice en todo momento de dónde salen los precios.
 
-> **Estado: fases 0 a 4 cerradas.** El tablero está publicado y en vivo: 741
+> **Estado: cerradas las fases 0 a 4 y la 6.** El tablero está publicado y en vivo: 741
 > pares contra USDT con scroll fluido, filtro y orden, respaldo de Kraken,
 > reconexión con resync, botón de pausa y **1.440 mensajes por segundo de
 > mediana** entrando mientras el peor cuadro se queda en 1,1 ms. El antes y
-> después contra `?render=full` está medido más abajo. Quedan la ficha del
-> instrumento (fase 5) y la tarjeta del portafolio (fase 6). El plan completo
-> está en [PLAN.md](./PLAN.md).
+> después contra `?render=full` está medido más abajo, y la tarjeta ya ocupa
+> el sitio del Pokédex en el portafolio. Queda la ficha del instrumento, que es
+> la fase que el plan marca como la primera en recortarse. El plan completo está
+> en [PLAN.md](./PLAN.md).
 
 ## El problema, en un párrafo
 

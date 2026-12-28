@@ -222,10 +222,15 @@ es publicable aunque se pare a la mitad.
       mensajes por segundo, así que la fase 4 la necesita para tener algo que
       medir.
       *Es lo primero que se recorta si el tiempo aprieta.*
-- [ ] **Fase 6 — El portafolio.** Quitar el Pokédex de
-      `src/data/projects.ts`, añadir la tarjeta nueva con los cuatro
-      `highlights` y `eyebrow: 'Tiempo real · Rendimiento'`, y actualizar
-      `PLAN.md` y `README.md` del portafolio.
+- [x] **Fase 6 — El portafolio.** El Pokédex salió de
+      `src/data/projects.ts` y en su sitio está la tarjeta de Market Tape, con
+      `eyebrow: 'Tiempo real · Rendimiento'` y un `highlight` por cada uno de
+      los cuatro problemas, todos con su número medido. La introducción de la
+      sección nombra ahora el caudal de tiempo real entre lo que los proyectos
+      obligan a resolver, y el `PLAN.md` del portafolio dice por qué salió el
+      Pokédex: era el ejercicio heredado de un curso y el único cuya decisión de
+      estado no era propia. El `README.md` de allá no nombraba proyectos, así
+      que no había nada que tocar.
       *Cierra el trabajo: el sitio deja de cargar un ejercicio de curso.*
 
 ## Criterios de calidad
@@ -264,12 +269,20 @@ hay que poder rehacerlas y no solo citarlas.
 
 ## Decisiones abiertas
 
-- **Ordenar por precio.** El filtro y el orden producen una lista derivada que
-  depende de los precios; si se ordena por volumen o por variación de 24 h, el
-  orden de las 3.779 filas cambia con cada paquete y la tormenta vuelve por la
-  puerta de atrás. Propuesta: el índice ordenado se recalcula **dentro del mismo
-  `flush`**, una vez por cuadro, y vive en el almacén junto a los precios, no en
-  React. La tabla se suscribe a «el orden cambió» como una clave más.
 - **Idioma de la interfaz.** `index.html` está en `lang="es"`, como el
   portafolio. El portafolio tiene pendiente su versión en inglés; cuando llegue,
   esto se decide de una vez para los dos.
+
+## Decisiones cerradas por el camino
+
+- **Ordenar por precio.** Era la decisión abierta de este plan y se resolvió tal
+  y como proponía: el índice filtrado y ordenado se recalcula **dentro del mismo
+  `flush`**, una vez por cuadro, y vive en el almacén junto a los precios. Dos
+  afinaciones que no estaban en la propuesta y hicieron falta al medir: el valor
+  por el que se ordena se calcula una vez por símbolo en lugar de dentro del
+  comparador, y `buildIndex` **devuelve la misma referencia cuando el orden no
+  cambia**, que es lo que impide que un precio que no mueve a nadie de sitio
+  despierte a la tabla. De 2,36 ms a 0,60 ms de mediana.
+- **La palanca del caudal.** El plan daba por hecho `@depth@100ms`; la medición
+  dijo `@bookTicker`, 944 mensajes por segundo contra 379. Ver «El matiz que
+  cambia el diseño».

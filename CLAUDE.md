@@ -4,22 +4,25 @@ Pantalla de precios de mercado en vivo. Miles de instrumentos actualizándose
 solos sin que la interfaz se trabe, con datos públicos de Binance y sin backend.
 
 Quinto proyecto del portafolio de Guillermo López Vargas
-(`C:\Users\maste\Documents\my-profile`), donde **sustituye al Pokédex**.
+(`C:\Users\maste\Documents\my-profile`), donde **ya sustituyó al Pokédex**: la
+tarjeta vive en el `src/data/projects.ts` de ese repo.
 El plan completo —decisiones, fases y pendientes— está en [PLAN.md](./PLAN.md);
 léelo antes de proponer nada.
 
-Estado actual: **fases 1, 2 y 3 cerradas**. `npm run dev` enseña los 741 pares
-contra USDT con scroll fluido, filtro instantáneo, orden por columna y teclado;
-si Binance no responde —está bloqueado en EE. UU. y la conexión sale del
-navegador del visitante— el feed cae solo a Kraken y enseña sus 622 pares contra
-USD; y si la conexión se corta, reconecta con espera creciente y pide la foto
-otra vez al volver. El sitio está publicado en
+Estado actual: **cerradas las fases 0 a 4 y la 6**. La única que queda es la
+**fase 5**, la ficha del instrumento, que es la que el plan marca como la
+primera en recortarse.
+
+`npm run dev` enseña los 741 pares contra USDT con scroll fluido, filtro
+instantáneo, orden por columna, teclado y botón de pausa; si Binance no responde
+—está bloqueado en EE. UU. y la conexión sale del navegador del visitante— el
+feed cae solo a Kraken y enseña sus 622 pares contra USD; y si la conexión se
+corta, reconecta con espera creciente y pide la foto otra vez al volver. El
+caudal real son 200 pares de `@trade` + `@bookTicker`: **1.440 mensajes por
+segundo de mediana**, picos de 3.904, y el peor cuadro del vaciado en 1,1 ms de
+los 16, mientras `?render=full` deja de responder. El sitio está publicado en
 [market-tape-bit.netlify.app](https://market-tape-bit.netlify.app/) y cada push
-a `main` lo republica solo. De la fase 4 ya está el botón de pausa; falta la
-comparación en vivo contra `?render=full`, con el caudal de verdad: 200
-pares de `@trade` + `@bookTicker` dan **1.440 mensajes por segundo de mediana**
-y el tablero gasta 1,1 ms en su peor cuadro, mientras el modo ingenuo deja de
-responder. Quedan la ficha de la fase 5 y el portafolio de la 6.
+a `main` lo republica solo.
 
 ## Órdenes
 
