@@ -66,9 +66,22 @@ fuente tiene su propio normalizador. `miniTicker` **no trae la variación de
 suscripción y no entrega un solo paquete** —comprobado 30 s en tres hosts—, igual
 que `!bookTicker`. Por eso la tabla se alimenta de `!miniTicker@arr`.
 
-Binance está bloqueado en algunos países, EE. UU. entre ellos. Como la conexión
-sale del navegador de quien abre el enlace, hace falta el respaldo de Kraken y
-un estado de «sin conexión» que no parezca roto.
+Binance está bloqueado en algunos países, EE. UU. entre ellos, y la conexión
+sale del navegador de quien abre el enlace. Por eso hay **dos fuentes**: el feed
+las prueba en orden y se queda con la que responda.
+
+| | Binance | Kraken |
+| --- | --- | --- |
+| Papel | Principal | Respaldo |
+| Pares | 741 contra USDT | 622 contra USD |
+| Caudal medido | ~265 msg/s | ~12 msg/s |
+| La foto | Por REST, 1,9 MB | Por el propio socket |
+| Los campos | Texto, hay que convertir | Números, y la variación ya hecha |
+
+Kraken no sustituye a Binance —mueve veinte veces menos— pero convierte «esto se
+ve roto desde tu país» en «esto funciona». Probado en el navegador con Binance
+apuntando a un host muerto: la tabla aparece con los 622 pares contra USD, el
+selector de moneda cambia solo y el subtítulo dice de dónde salen los precios.
 
 ## Rendimiento
 

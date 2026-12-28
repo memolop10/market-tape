@@ -75,6 +75,15 @@ export type Trade = {
 export type StreamEvent =
   | { type: 'quotes'; patches: QuotePatch[] }
   | { type: 'trade'; trade: Trade }
+  /**
+   * Cotizaciones completas, no parches.
+   *
+   * Existe porque Kraken manda la foto por el propio socket al suscribirse, en
+   * vez de obligar a pedirla por REST como Binance. El feed la siembra en el
+   * almacén en lugar de fundirla en el buffer: un parche de un símbolo que el
+   * almacén no conoce se tira, así que la foto tiene que llegar por otra puerta.
+   */
+  | { type: 'snapshot'; quotes: Quote[] }
   /** Respuesta a un `SUBSCRIBE`: no es dato, pero confirma que el lote entró. */
   | { type: 'control'; subscriptions?: readonly string[] }
 

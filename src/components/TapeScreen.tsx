@@ -31,6 +31,20 @@ export function TapeScreen() {
   const [filter, setFilter] = useState<Filter>(() => store.getFilter())
   const [sort, setSort] = useState<Sort>(() => store.getSort())
 
+  // Si el feed cae al respaldo, el universo cambia entero: Kraken cotiza
+  // contra USD y Binance contra USDT. El almacén ya lo sabe —lo pone el feed al
+  // activar la fuente—; esto es solo para que el selector no enseñe «USDT»
+  // mientras la tabla trae pares contra dólar.
+  //
+  // Ajustado durante el render y no en un efecto: un efecto pintaría un cuadro
+  // con el selector mintiendo antes de corregirse, y React ya tiene esta forma
+  // para «este estado se queda obsoleto cuando cambia aquello».
+  const [knownSource, setKnownSource] = useState(connection.source)
+  if (knownSource !== connection.source) {
+    setKnownSource(connection.source)
+    setFilter(store.getFilter())
+  }
+
   function changeFilter(next: Filter) {
     setFilter(next)
     store.setFilter(next)
@@ -48,8 +62,12 @@ export function TapeScreen() {
       <header className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold tracking-tight">Market Tape</h1>
+          {/* La fuente se nombra, no se presupone: si el respaldo entró
+              porque Binance está bloqueado desde aquí, decir «Binance» sería la
+              clase de mentira pequeña que el resto del proyecto evita. */}
           <p className="text-sm text-zinc-500">
-            Precios en vivo de Binance, sin backend.
+            Precios en vivo de {connection.source === 'kraken' ? 'Kraken' : 'Binance'}, sin
+            backend.
           </p>
         </div>
         <ConnectionBadge />

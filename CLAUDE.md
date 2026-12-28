@@ -8,11 +8,13 @@ Quinto proyecto del portafolio de Guillermo López Vargas
 El plan completo —decisiones, fases y pendientes— está en [PLAN.md](./PLAN.md);
 léelo antes de proponer nada.
 
-Estado actual: **fases 1 y 2 funcionando en pantalla**. `npm run dev` enseña los
-741 pares contra USDT con scroll fluido, filtro instantáneo, orden por columna y
-teclado. Falta la reconexión de la fase 3, la ficha de la fase 5 y el portafolio
-de la 6. De la fase 4 está hecha la mitad que no necesita comparación en vivo: el
-cronómetro, `?render=full` y las métricas del navegador.
+Estado actual: **fases 1 y 2 funcionando, y el respaldo de Kraken puesto**.
+`npm run dev` enseña los 741 pares contra USDT con scroll fluido, filtro
+instantáneo, orden por columna y teclado; si Binance no responde —está bloqueado
+en EE. UU. y la conexión sale del navegador del visitante— el feed cae solo a
+Kraken y enseña sus 622 pares contra USD. Falta la **reconexión** de la fase 3
+—espera creciente y resync—, la ficha de la fase 5 y el portafolio de la 6. De la
+fase 4 está hecha la mitad que no necesita comparación en vivo.
 
 ## Órdenes
 
@@ -72,7 +74,12 @@ usar rompe tipos y lint a la vez.
 | `market/binance/snapshot.ts` | La foto y el resync: de texto validado a `Quote[]`. **Implementado** |
 | `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar. **Implementado** |
 | `market/binance/socket.ts` | El transporte: lotes de `SUBSCRIBE`. **Implementado**, sin reconexión (fase 3) |
-| `market/transport.ts` | La interfaz que permite meter Kraken en la fase 3 sin tocar el almacén |
+| `market/transport.ts` | La interfaz que deja convivir a las dos fuentes sin que el almacén se entere |
+| `market/kraken/endpoints.ts` | Catálogo, socket v2 y la traducción de nombres. **Implementado** |
+| `market/kraken/wire.ts` | Lo que manda Kraken: números de verdad, no texto |
+| `market/kraken/pairs.ts` | El catálogo de pares, porque Kraken no tiene stream de todo el mercado. **Implementado** |
+| `market/kraken/parse.ts` | Foto y actualizaciones del mismo canal. **Implementado** |
+| `market/kraken/socket.ts` | El transporte del respaldo. **Implementado** |
 | `market/buffer.ts` | Acumula por símbolo y vacía una vez por cuadro. **Implementado** |
 | `market/store.ts` | El almacén externo: suscripción por clave. Es el proyecto. **Implementado** |
 | `market/sort.ts` | El índice filtrado y ordenado, recalculado dentro del vaciado. **Implementado** |
@@ -188,6 +195,19 @@ fase todavía no ha tomado.
   salir de la ventana y el foco cae al `body`. Por eso `useRowNavigation` cuenta
   peticiones de foco y la tabla las consume **solo cuando la fila ya existe**,
   reintentando cuando la ventana se mueve.
+- **El catálogo de Kraken y su socket no hablan el mismo idioma.** `AssetPairs`
+  devuelve `wsname: "XBT/USD"`, pero la v2 del socket renombró bitcoin a `BTC` y
+  dogecoin a `DOGE`, y rechaza los nombres viejos con «Currency pair not
+  supported». Son 2 rechazos de 625 y justo los dos pares que alguien buscaría
+  primero.
+- **La foto de Kraken llega por el socket, no por REST.** Un mensaje `snapshot`
+  por símbolo al suscribirse. Tratarla como parches dejaría el almacén vacío,
+  porque un parche de un símbolo desconocido se tira: por eso existe el evento
+  `snapshot` y el feed lo siembra en vez de meterlo en el buffer.
+- **Cada fuente cotiza contra otra moneda:** Binance contra USDT, Kraken contra
+  USD. El feed cambia el filtro por defecto al activar la fuente; si no, caer al
+  respaldo dejaría la tabla vacía con la insignia en verde, que es la peor
+  combinación posible porque parece que funciona.
 - **Topes de Binance:** 1.024 streams por conexión y 5 mensajes entrantes por
   segundo. Las suscripciones van en pocos lotes grandes, nunca una por símbolo.
 - En la terminal, el `!` de `!miniTicker@arr` tiene significado en bash: la URL

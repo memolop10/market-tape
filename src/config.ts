@@ -83,5 +83,7 @@ export function readRenderMode(search: string): RenderMode {
  * símbolos y recorrerlos para sacar los sufijos daría la misma lista con más
  * trabajo y con el riesgo de colar un sufijo falso —«BTC» es moneda de
  * cotización, pero «BTCUSDT» no acaba en «BTC»—.
+ *
+ * `USD` está por Kraken: el respaldo cotiza contra dólar, no contra USDT.
  */
-export const QUOTE_ASSETS = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'BNB', 'EUR', 'TRY'] as const
+export const QUOTE_ASSETS = ['USDT', 'USD', 'USDC', 'FDUSD', 'BTC', 'ETH', 'BNB', 'EUR', 'TRY'] as const

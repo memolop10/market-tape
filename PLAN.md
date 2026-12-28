@@ -162,8 +162,12 @@ es publicable aunque se pare a la mitad.
       20.748 px exactos.
       *Queda enseñable: los 804 pares en USDT con scroll fluido. Aquí deja de
       ser un demo.*
-- [ ] **Fase 3 — La realidad.** Reconexión con espera creciente, resync por REST
-      al volver, respaldo de Kraken y el estado de la conexión visible.
+- [ ] **Fase 3 — La realidad.** Hecho: el **respaldo de Kraken** —622 pares
+      contra USD, con su catálogo, su socket v2 y su foto por el propio
+      stream— y el estado de la conexión visible. El feed prueba las fuentes en
+      orden y se queda con la que responda, así que el enlace ya no se ve roto
+      desde los países donde Binance está bloqueado. Queda la reconexión con
+      espera creciente y el resync por REST al volver.
       *Queda enseñable: apagas el wifi y el tablero se comporta.*
 - [ ] **Fase 4 — La prueba.** Medición con `web-vitals`, el modo de fuerza bruta
       tras `?render=full` y la tabla de antes y después en el README. Pruebas

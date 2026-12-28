@@ -14,6 +14,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createBinanceTransport } from '@/market/binance/socket'
 import { fetchSnapshot } from '@/market/binance/snapshot'
+import { QUOTE_ASSET as KRAKEN_QUOTE_ASSET } from '@/market/kraken/endpoints'
+import { createKrakenTransport } from '@/market/kraken/socket'
 import { createFeed, type Feed } from '@/market/feed'
 import { readRenderMode } from '@/config'
 import { MarketContext } from '@/components/marketContext'
@@ -35,8 +37,21 @@ export function MarketProvider({ children, feed }: MarketProviderProps) {
     () =>
       feed ??
       createFeed({
-        transport: createBinanceTransport(),
-        fetchSnapshot,
+        // En orden de preferencia. Binance tiene veinte veces más caudal;
+        // Kraken existe para que el enlace no se vea roto desde los países donde
+        // Binance está bloqueado, EE. UU. incluido.
+        sources: [
+          {
+            transport: createBinanceTransport(),
+            fetchSnapshot,
+            quoteAsset: 'USDT',
+            warmTrades: true,
+          },
+          {
+            transport: createKrakenTransport(),
+            quoteAsset: KRAKEN_QUOTE_ASSET,
+          },
+        ],
         // El modo se lee una vez, aquí, y baja como configuración. Ningún
         // componente vuelve a mirar la URL.
         applyMode:
