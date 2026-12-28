@@ -15,6 +15,16 @@ import type { QuotePatch, SymbolId, Trade } from '@/market/types'
 export type BufferedUpdates = {
   readonly patches: ReadonlyMap<SymbolId, QuotePatch>
   readonly trades: readonly Trade[]
+  /**
+   * Cuántos mensajes se fundieron para producir esto.
+   *
+   * Viaja con el lote en vez de preguntarse aparte porque es el numerador de la
+   * medición: si quien aplica los cambios tuviera que acordarse de pedirlo, el
+   * día que se le olvide el panel diría que entran 625 mensajes por segundo en
+   * vez de 10.000, y el número quedaría mal justo hacia el lado que nos
+   * favorece.
+   */
+  readonly received: number
 }
 
 export type UpdateBuffer = {
@@ -100,6 +110,7 @@ export const createUpdateBuffer: CreateUpdateBuffer = () => {
     drain() {
       const delivered = patches
       const deliveredTrades = trades
+      const deliveredCount = received
 
       patches = spare
       spare = delivered
@@ -111,7 +122,7 @@ export const createUpdateBuffer: CreateUpdateBuffer = () => {
       trades.length = 0
       received = 0
 
-      return { patches: delivered, trades: deliveredTrades }
+      return { patches: delivered, trades: deliveredTrades, received: deliveredCount }
     },
 
     get pendingSymbols() {

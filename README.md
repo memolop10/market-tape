@@ -72,8 +72,47 @@ un estado de «sin conexión» que no parezca roto.
 
 ## Rendimiento
 
-La tabla de antes y después llega en la fase 4, medida con `web-vitals`. El
-proyecto se compromete a:
+### Lo medido hasta ahora
+
+El buffer, con caudal sintético y generador sembrado —mismo número en cualquier
+máquina—. La tabla todavía no existe, así que esto mide la tubería, no el
+pintado:
+
+| 1.000 msg/s durante 10 s, 200 pares | Sin buffer | Con buffer |
+| --- | --- | --- |
+| Veces que el consumidor se despierta | 10.000 | **625** |
+| Actualizaciones de celda entregadas | 10.000 | 7.893 |
+
+El factor que importa es el primero: **16 veces menos despertares**. El segundo
+es el matiz honesto, y conviene decirlo antes de que lo pregunten: fundir dos
+precios del mismo par ahorra poco cuando el caudal está repartido, porque dos
+mensajes del mismo símbolo rara vez caen en el mismo cuadro de 16 ms. Medido:
+**0 % fundido con 2.000 pares y 30 % con 20**. Lo que el buffer ahorra siempre no
+es el número de actualizaciones, es el número de veces que hay que reaccionar.
+
+Y el almacén, esta vez contra la foto entera y el caudal de verdad —3.162
+símbolos vivos, `!miniTicker@arr` más cinco streams `@trade`—, reordenando por
+volumen en cada vaciado:
+
+| | |
+| --- | --- |
+| Sembrar los 3.162 símbolos | 4,6 ms, una vez |
+| Vaciado, mediana | **2,36 ms** |
+| Vaciado, peor cuadro | 2,55 ms |
+| Vaciados fuera del presupuesto de 16 ms | **0** |
+
+Dos avisos sobre esa cifra, porque un número sin su letra pequeña es publicidad.
+Está medida en Node, sin pintar nada: los 13,6 ms que sobran son los que tendrá
+que pagar la tabla. Y se tomó con el mercado tranquilo —38 mensajes por
+segundo—, así que el reordenado corrió dos veces por segundo y no sesenta; a
+pleno caudal serían 2,36 ms × 60, o sea un 14 % del procesador solo en ordenar.
+Ahí es donde la fase 2 tendrá que afinar: reordenar solo cuando un símbolo que
+cambió pueda de verdad cambiar de sitio.
+
+Falta la mitad que necesita pantalla: INP con la tabla en scroll y el caudal a
+tope, CLS, y la comparación en vivo contra `?render=full`.
+
+### Lo que el proyecto se compromete a cumplir
 
 - Tiempo por cuadro bajo 16 ms con el stream a pleno caudal y la tabla en
   scroll.
@@ -85,7 +124,14 @@ proyecto se compromete a:
 - Sin datos inventados en producción: si no hay conexión, se ve el estado real.
 
 El modo de fuerza bruta —todo en `useState`, un render por mensaje— se conserva
-tras el flag `?render=full` para poder enseñar la diferencia en vivo.
+tras el flag `?render=full` para poder enseñar la diferencia en vivo. No es
+código muerto: es la mitad de la demostración, porque una mejora sin su antes
+solo se puede contar.
+
+La medición vive en `src/metrics/`: `frameMeter.ts` cronometra cada vaciado con
+una ventana de un segundo —el peor cuadro además de la mediana, porque la media
+de la sesión esconde justo los tirones— y `vitals.ts` saca INP, CLS y LCP del
+navegador, que es la vara que no podemos maquillar nosotros.
 
 ## Órdenes
 

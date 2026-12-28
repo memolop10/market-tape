@@ -72,12 +72,14 @@ usar rompe tipos y lint a la vez.
 | `market/binance/socket.ts` | El transporte de Binance: lotes de `SUBSCRIBE`, espera creciente |
 | `market/transport.ts` | La interfaz que permite meter Kraken en la fase 3 sin tocar el almacén |
 | `market/buffer.ts` | Acumula por símbolo y vacía una vez por cuadro. **Implementado** |
-| `market/store.ts` | El almacén externo: suscripción por clave. Es el proyecto |
-| `market/sort.ts` | El índice filtrado y ordenado, recalculado dentro del vaciado |
+| `market/store.ts` | El almacén externo: suscripción por clave. Es el proyecto. **Implementado** |
+| `market/sort.ts` | El índice filtrado y ordenado, recalculado dentro del vaciado. **Implementado** |
 | `market/feed.ts` | El cableado de todo lo anterior y el interruptor de `?render=full` |
 | `lib/virtual.ts` | La ventana visible: una división y un `translateY` |
 | `lib/format.ts` | Precios, porcentajes y volúmenes, con los `Intl` cacheados. **Implementado** |
-| `config.ts` | Las perillas con su porqué: alto de fila, margen, caudal, presupuesto |
+| `config.ts` | Las perillas con su porqué, y `readRenderMode` para `?render=full`. **Implementado** |
+| `metrics/frameMeter.ts` | El cronómetro del vaciado: ventana de un segundo, peor cuadro y mediana. **Implementado** |
+| `metrics/vitals.ts` | INP, CLS y LCP del navegador. **Implementado** |
 
 Del lado de React, el reparto responde a una sola decisión: **la celda se
 suscribe, la fila no.** `getSnapshot` devuelve un número, así que la celda del
@@ -159,6 +161,13 @@ fase todavía no ha tomado.
   `/stream?streams=` cada mensaje viene envuelto en `{ stream, data }` y
   `parseMessage` devolvería `null` para todo **sin un solo error**: pantalla
   quieta y socket conectado. Hay una prueba que fija ese comportamiento.
+- **El buffer no ahorra actualizaciones, ahorra despertares.** Medido con caudal
+  sintético: 1.000 msg/s durante 10 s con 200 pares dan 10.000 despertares sin
+  buffer y **625** con él, pero las actualizaciones de celda solo bajan de 10.000
+  a 7.893. Fundir dos precios del mismo par ahorra poco cuando el caudal está
+  repartido —0 % fundido con 2.000 pares, 30 % con 20—, porque dos mensajes del
+  mismo símbolo rara vez caen en el mismo cuadro. No presumas del número
+  equivocado: el factor de 16 está en cuántas veces hay que reaccionar.
 - **Topes de Binance:** 1.024 streams por conexión y 5 mensajes entrantes por
   segundo. Las suscripciones van en pocos lotes grandes, nunca una por símbolo.
 - En la terminal, el `!` de `!miniTicker@arr` tiene significado en bash: la URL

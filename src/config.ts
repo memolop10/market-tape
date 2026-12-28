@@ -58,3 +58,19 @@ export const DEFAULT_RENDER_MODE: RenderMode = 'tuned'
 
 /** El parámetro que lo cambia: `?render=full`. */
 export const RENDER_MODE_PARAM = 'render'
+
+/**
+ * Lee el modo de la URL.
+ *
+ * Recibe la cadena de consulta en vez de leer `location` por su cuenta: así se
+ * prueba sin navegador, y así el modo se lee **una vez al arrancar** y se pasa
+ * hacia abajo. Un componente que consultara `location` cada vez que renderiza
+ * ataría el modo al navegador y lo volvería imposible de inyectar en una prueba.
+ *
+ * Cualquier valor que no sea `full` cae en el modo normal, incluido uno escrito
+ * mal: un `?render=ful` no puede dejar la pantalla sin pintar.
+ */
+export function readRenderMode(search: string): RenderMode {
+  const value = new URLSearchParams(search).get(RENDER_MODE_PARAM)
+  return value === 'full' ? 'full' : DEFAULT_RENDER_MODE
+}
