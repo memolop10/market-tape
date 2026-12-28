@@ -67,3 +67,37 @@ body {
   outline: 2px solid var(--color-sky-400);
   outline-offset: 2px;
 }
+
+/*
+ * La rejilla de la tabla.
+ *
+ * Columnas de ancho fijo y no automático: con anchos automáticos, un precio que
+ * pasa de 0,08 a 0,085 ensancha su celda y empuja todo lo demás a la derecha,
+ * sesenta veces por segundo. Eso es exactamente lo que mide CLS, y es el motivo
+ * de que esta regla exista.
+ */
+.tape-row {
+  display: grid;
+  grid-template-columns: minmax(5rem, 1.3fr) minmax(5rem, 1fr) 5.5rem minmax(4.5rem, 0.9fr);
+  align-items: center;
+}
+
+@media (min-width: 640px) {
+  .tape-row {
+    grid-template-columns:
+      minmax(6rem, 1.3fr) minmax(5rem, 1fr) 6rem
+      minmax(5rem, 1fr) minmax(5rem, 1fr) minmax(5rem, 0.9fr);
+  }
+}
+
+/*
+ * Ninguna celda parte en dos líneas. No es estético: el alto de fila fijo es la
+ * premisa de la que cuelga toda la virtualización, y una variación de 24 h como
+ * «+23,35 %» en una columna estrecha basta para desalinear la ventana visible
+ * del contenido real. Lo que no quepa se recorta.
+ */
+.tape-row > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

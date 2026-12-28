@@ -74,3 +74,14 @@ export function readRenderMode(search: string): RenderMode {
   const value = new URLSearchParams(search).get(RENDER_MODE_PARAM)
   return value === 'full' ? 'full' : DEFAULT_RENDER_MODE
 }
+
+/**
+ * Las monedas de cotización que ofrece el filtro.
+ *
+ * No es una lista inventada: son las que de verdad tienen pares en Binance, y
+ * están aquí en vez de deducirse del universo porque la foto trae 3.162
+ * símbolos y recorrerlos para sacar los sufijos daría la misma lista con más
+ * trabajo y con el riesgo de colar un sufijo falso —«BTC» es moneda de
+ * cotización, pero «BTCUSDT» no acaba en «BTC»—.
+ */
+export const QUOTE_ASSETS = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'BNB', 'EUR', 'TRY'] as const

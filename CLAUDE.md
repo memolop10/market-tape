@@ -8,11 +8,11 @@ Quinto proyecto del portafolio de Guillermo López Vargas
 El plan completo —decisiones, fases y pendientes— está en [PLAN.md](./PLAN.md);
 léelo antes de proponer nada.
 
-Estado actual: **la fase 1 funciona en pantalla**. `npm run dev` enseña treinta
-pares contra USDT moviéndose en vivo, con la insignia de conexión y el panel de
-cifras. Falta la fase 2 entera —virtualización, filtro y orden por columna— y la
-reconexión de la fase 3. De la fase 4 está hecha la mitad que no necesita
-pantalla: el cronómetro, `?render=full` y las métricas del navegador.
+Estado actual: **fases 1 y 2 funcionando en pantalla**. `npm run dev` enseña los
+741 pares contra USDT con scroll fluido, filtro instantáneo, orden por columna y
+teclado. Falta la reconexión de la fase 3, la ficha de la fase 5 y el portafolio
+de la 6. De la fase 4 está hecha la mitad que no necesita comparación en vivo: el
+cronómetro, `?render=full` y las métricas del navegador.
 
 ## Órdenes
 
@@ -77,7 +77,7 @@ usar rompe tipos y lint a la vez.
 | `market/store.ts` | El almacén externo: suscripción por clave. Es el proyecto. **Implementado** |
 | `market/sort.ts` | El índice filtrado y ordenado, recalculado dentro del vaciado. **Implementado** |
 | `market/feed.ts` | El cableado y el interruptor de `?render=full`. **Implementado** |
-| `lib/virtual.ts` | La ventana visible: una división y un `translateY` |
+| `lib/virtual.ts` | La ventana visible: una división y un `translateY`. **Implementado** |
 | `lib/format.ts` | Precios, porcentajes y volúmenes, con los `Intl` cacheados. **Implementado** |
 | `config.ts` | Las perillas con su porqué, y `readRenderMode` para `?render=full`. **Implementado** |
 | `metrics/frameMeter.ts` | El cronómetro del vaciado: ventana de un segundo, peor cuadro y mediana. **Implementado** |
@@ -93,22 +93,22 @@ precio. Suscribir la fila renderizaría sus cinco celdas en cada llegada.
 | `components/MarketProvider.tsx` | Donde React toca el caudal. **Implementado** (el contexto vive en `marketContext.ts`) | — |
 | `components/QuoteCell.tsx` | **El único componente suscrito al caudal. Implementado** | Un campo de un símbolo |
 | `components/TapeRow.tsx` | Fila tonta con `memo`: no sabe su precio. **Implementado** | — |
-| `components/TapeTable.tsx` | **Implementado** a treinta filas; la ventana visible es la fase 2 | El índice |
-| `components/TapeHeader.tsx` | Columnas y orden, con `aria-sort` | — |
-| `components/FilterBar.tsx` | Filtro y moneda de cotización, sin rebote | — |
+| `components/TapeTable.tsx` | Contenedor con scroll, espaciador y ventana visible. **Implementado** | El índice |
+| `components/TapeHeader.tsx` | Columnas y orden, con `aria-sort`. **Implementado** | — |
+| `components/FilterBar.tsx` | Filtro y moneda de cotización, sin rebote. **Implementado** | — |
 | `components/ConnectionBadge.tsx` | Vivo, mudo, reconectando o caído. **Implementado** | El estado de conexión |
-| `components/TableStatus.tsx` | Cargando, sin resultados o sin fuente. Sin maniquíes | — |
+| `components/TableStatus.tsx` | Cargando, sin resultados o sin fuente. **Implementado** | — |
 | `components/StatsPanel.tsx` | Las cifras de la fase 4, a 1 Hz. **Implementado** | Las estadísticas |
 | `components/SymbolDetail.tsx` | Ficha del instrumento; pide y **suelta** suscripciones | — |
 | `components/TradeTape.tsx` | La cinta de operaciones: lo único que no coalesce | Las operaciones |
 | `hooks/useMarketStore.ts` | El feed y el almacén desde el contexto. **Implementado** | — |
 | `hooks/useQuoteField.ts` | El `useSyncExternalStore` de la celda. **Implementado** | Un campo |
 | `hooks/useVisibleIndex.ts` | El orden ya filtrado. **Implementado** | El índice |
-| `hooks/useVirtualWindow.ts` | Convierte el scroll en un render por cuadro | — |
+| `hooks/useVirtualWindow.ts` | Convierte el scroll en un render por cuadro. **Implementado** | — |
 | `hooks/useConnectionState.ts` | Estado de conexión. **Implementado** (el reloj de la frescura vive en la insignia) | — |
 | `hooks/useStoreStats.ts` | Las cifras, a 1 Hz. **Implementado** | Las estadísticas |
 | `hooks/useTrades.ts` | Las operaciones del símbolo abierto | Las operaciones |
-| `hooks/useRowNavigation.ts` | Teclado sobre una tabla virtualizada | — |
+| `hooks/useRowNavigation.ts` | Teclado sobre una tabla virtualizada. **Implementado** | — |
 
 Lo que no existe y es a propósito: `Sparkline` y `DepthLadder` son dibujo puro de
 la fase 5, la primera que se recorta, y sus props dependen de decisiones que esa
@@ -177,6 +177,17 @@ fase todavía no ha tomado.
   cosmético: la perilla del caudal se suscribe a los más líquidos **del índice**,
   así que sin el filtro abría doscientos streams `@trade` de pares que operan
   una vez cada varios minutos —47 mensajes por segundo en vez de 265—.
+- **Ninguna celda puede partir en dos líneas.** El alto de fila fijo es la
+  premisa de la que cuelga toda la virtualización, y basta una variación como
+  «+23,35 %» en una columna estrecha para que esa fila mida 42 px en vez de 28 y
+  la ventana se desalinee del contenido. De ahí el `white-space: nowrap` de
+  `.tape-row > *` y los anchos de columna fijos, que además son lo que mantiene
+  CLS a cero.
+- **El foco del teclado no puede decidirse mirando dónde está el foco.** Al
+  saltar con `Fin` a la fila 740 de 741, la fila que lo tenía se desmonta al
+  salir de la ventana y el foco cae al `body`. Por eso `useRowNavigation` cuenta
+  peticiones de foco y la tabla las consume **solo cuando la fila ya existe**,
+  reintentando cuando la ventana se mueve.
 - **Topes de Binance:** 1.024 streams por conexión y 5 mensajes entrantes por
   segundo. Las suscripciones van en pocos lotes grandes, nunca una por símbolo.
 - En la terminal, el `!` de `!miniTicker@arr` tiene significado en bash: la URL

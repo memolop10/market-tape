@@ -1,37 +1,84 @@
 /**
- * Recorrer la tabla con el teclado. Fase 2.
+ * Recorrer la tabla con el teclado.
  *
- * Es un criterio del proyecto, no un extra: la tabla tiene que ser recorrible y
- * el foco visible. Y en una tabla virtualizada eso no sale gratis, porque la
- * fila a la que se quiere ir puede no existir en el DOM todavía.
+ * Es un criterio del proyecto, no un extra. Y en una tabla virtualizada no sale
+ * gratis, porque la fila a la que se quiere ir puede no existir en el DOM: de
+ * ahí la forma de esto. El `hook` guarda el **índice** enfocado, no el elemento;
+ * pide que la ventana lo incluya; y el componente mueve el foco cuando esa fila
+ * ya está pintada.
  *
- * De ahí la forma: el `hook` guarda el índice enfocado —no el elemento—, pide a
- * la ventana visible que lo incluya, y solo entonces mueve el foco. Con
- * `tabindex` móvil: una sola fila es alcanzable con el tabulador, y dentro se
- * navega con las flechas. Si cada fila fuera tabulable, salir de la tabla
- * costaría cuatro mil pulsaciones.
- *
- * Arriba y abajo mueven una fila; `PageUp` y `PageDown`, una pantalla; `Home` y
- * `End`, a los extremos; `Enter` abre la ficha; `Escape` la cierra y devuelve el
- * foco a la fila.
+ * Con `tabindex` móvil: una sola fila es alcanzable con el tabulador y dentro se
+ * navega con las flechas. Si cada fila fuera tabulable, salir de una tabla de
+ * 3.162 filas costaría 3.162 pulsaciones.
  */
 
-import type { KeyboardEvent } from 'react'
-import type { SymbolId } from '@/market/types'
+import { useCallback, useState, type KeyboardEvent } from 'react'
 
 export type UseRowNavigationArgs = {
-  index: readonly SymbolId[]
-  /** Cuántas filas caben, para que `PageDown` salte una pantalla de verdad. */
+  rowCount: number
+  /** Cuántas filas caben, para que `AvPág` salte una pantalla de verdad. */
   pageSize: number
-  onOpen: (symbol: SymbolId) => void
+  onScrollToIndex: (index: number) => void
 }
 
 export type UseRowNavigationResult = {
   focusedIndex: number
+  setFocusedIndex: (index: number) => void
+  /**
+   * Sube cada vez que el teclado mueve el foco, y solo entonces.
+   *
+   * Quien pinta las filas lo usa para saber si debe mover el foco de verdad.
+   * Hizo falta porque al saltar con `Fin` a la fila 740 de 741, la fila que
+   * tenía el foco se desmonta al salir de la ventana, el foco cae al `body`, y
+   * mirar dónde está el foco para decidir si moverlo deja de funcionar
+   * justamente en el caso que hay que resolver.
+   */
+  focusRequest: number
   /** Se pone en el elemento con `role="grid"`. */
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
 }
 
-export type UseRowNavigation = (
-  args: UseRowNavigationArgs,
-) => UseRowNavigationResult
+export function useRowNavigation({
+  rowCount,
+  pageSize,
+  onScrollToIndex,
+}: UseRowNavigationArgs): UseRowNavigationResult {
+  const [focusedIndex, setFocusedIndex] = useState(0)
+  const [focusRequest, setFocusRequest] = useState(0)
+
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLElement>) => {
+      if (rowCount === 0) return
+
+      const move = (to: number) => {
+        const next = Math.min(Math.max(to, 0), rowCount - 1)
+        // `preventDefault` solo cuando se navega de verdad: si no, se roba el
+        // scroll de la página en una tabla que ya está arriba del todo.
+        event.preventDefault()
+        onScrollToIndex(next)
+        setFocusedIndex(next)
+        setFocusRequest((request) => request + 1)
+      }
+
+      switch (event.key) {
+        case 'ArrowDown':
+          return move(focusedIndex + 1)
+        case 'ArrowUp':
+          return move(focusedIndex - 1)
+        case 'PageDown':
+          return move(focusedIndex + pageSize)
+        case 'PageUp':
+          return move(focusedIndex - pageSize)
+        case 'Home':
+          return move(0)
+        case 'End':
+          return move(rowCount - 1)
+        default:
+          return
+      }
+    },
+    [focusedIndex, onScrollToIndex, pageSize, rowCount],
+  )
+
+  return { focusedIndex, setFocusedIndex, focusRequest, onKeyDown }
+}

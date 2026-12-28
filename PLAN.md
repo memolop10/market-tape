@@ -155,9 +155,11 @@ es publicable aunque se pare a la mitad.
       filas. Sin virtualizar todavía. Dos normalizadores desde el primer día,
       uno por fuente, porque el REST y el stream no traen la misma forma.
       *Queda enseñable: precios reales moviéndose en pantalla.*
-- [ ] **Fase 2 — La tabla larga.** Virtualización propia sobre alto de fila
+- [x] **Fase 2 — La tabla larga.** Virtualización propia sobre alto de fila
       fijo, suscripción por clave en cada celda, filtro instantáneo y orden por
-      columna.
+      columna, más teclado con `tabindex` móvil y `aria-sort`. Medido en el
+      navegador: 741 filas declaradas, **28 en el DOM**, barra de scroll de
+      20.748 px exactos.
       *Queda enseñable: los 804 pares en USDT con scroll fluido. Aquí deja de
       ser un demo.*
 - [ ] **Fase 3 — La realidad.** Reconexión con espera creciente, resync por REST

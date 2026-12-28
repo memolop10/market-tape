@@ -109,8 +109,21 @@ pleno caudal serían 2,36 ms × 60, o sea un 14 % del procesador solo en ordenar
 Ahí es donde la fase 2 tendrá que afinar: reordenar solo cuando un símbolo que
 cambió pueda de verdad cambiar de sitio.
 
-Falta la mitad que necesita pantalla: INP con la tabla en scroll y el caudal a
-tope, CLS, y la comparación en vivo contra `?render=full`.
+Y la tabla larga, ya en el navegador con los 741 pares contra USDT:
+
+| | |
+| --- | --- |
+| Filas que dice tener | 741 |
+| Filas en el DOM | **28** |
+| Alto del espaciador | 20.748 px, exactamente 741 × 28 |
+| Vaciado con la tabla ordenada por variación de 24 h | 0,60 ms de mediana a 233 msg/s |
+
+Ordenar por variación es el caso peor a propósito: con esa columna el orden de
+las 741 filas puede cambiar en cada paquete, que es por donde la tormenta de
+renders volvería si el índice no viviera en el almacén.
+
+Falta la mitad que necesita comparación: INP con la tabla en scroll y el caudal a
+tope, CLS, y el antes y después en vivo contra `?render=full`.
 
 ### Lo que el proyecto se compromete a cumplir
 

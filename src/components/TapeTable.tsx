@@ -1,56 +1,102 @@
 /**
- * La tabla.
- *
- * De momento, treinta filas: la virtualización es la fase 2 y el índice ya trae
- * los más de tres mil símbolos detrás, así que recortar aquí es una línea y no
- * una simplificación que luego haya que deshacer.
+ * La tabla larga.
  *
  * Se suscribe **solo al índice**, nunca a un precio. Con el mercado a pleno
  * caudal y nadie tocando nada, este componente no renderiza: renderizan las
- * celdas visibles.
+ * celdas visibles, que son unas veinte de las 3.162 filas que dice tener.
+ *
+ * El montaje es el clásico y cabe en tres cajas: un contenedor con scroll, un
+ * espaciador que mide lo que mediría la tabla entera —para que la barra no
+ * mienta— y un bloque con las filas pintadas empujado con `translateY`.
  */
 
+import { useEffect, useRef } from 'react'
+import { TapeHeader } from '@/components/TapeHeader'
 import { TapeRow } from '@/components/TapeRow'
+import { OVERSCAN_ROWS, ROW_HEIGHT } from '@/config'
+import { useRowNavigation } from '@/hooks/useRowNavigation'
+import { useVirtualWindow } from '@/hooks/useVirtualWindow'
 import { useVisibleIndex } from '@/hooks/useVisibleIndex'
+import type { Sort } from '@/market/types'
 
 export type TapeTableProps = {
-  /** Cuántas filas se pintan mientras no haya virtualización. */
-  rows?: number
+  sort: Sort
+  onSortChange: (sort: Sort) => void
 }
 
-export function TapeTable({ rows = 30 }: TapeTableProps) {
+export function TapeTable({ sort, onSortChange }: TapeTableProps) {
   const index = useVisibleIndex()
-  const visible = index.slice(0, rows)
+  const { range, containerRef, scrollToIndex } = useVirtualWindow({
+    rowCount: index.length,
+    rowHeight: ROW_HEIGHT,
+    overscan: OVERSCAN_ROWS,
+  })
 
-  if (visible.length === 0) {
-    return (
-      <p className="py-12 text-center text-sm text-zinc-500">
-        Pidiendo la foto del mercado…
-      </p>
-    )
-  }
+  const { focusedIndex, setFocusedIndex, focusRequest, onKeyDown } = useRowNavigation({
+    rowCount: index.length,
+    // Una pantalla de filas, no un número redondo inventado.
+    pageSize: Math.max(1, Math.floor(range.totalHeight === 0 ? 1 : (range.end - range.start) / 2)),
+    onScrollToIndex: scrollToIndex,
+  })
+
+  // El foco se mueve después de pintar, porque la fila a la que se va puede no
+  // haber existido en el DOM cuando se pulsó la tecla. Es toda la dificultad de
+  // teclear sobre una tabla virtualizada, y se nota con `Fin`: la fila 740 de
+  // 741 no está pintada, y la que tenía el foco desaparece al salir la ventana.
+  //
+  // Por eso se consume la petición solo cuando la fila existe: si todavía no se
+  // ha pintado, el efecto vuelve a intentarlo en cuanto la ventana se mueva. Y
+  // por eso la petición la cuenta el teclado: así el foco nunca se roba al
+  // cargar ni al desplazarse con el ratón.
+  const served = useRef(0)
+  useEffect(() => {
+    if (focusRequest === served.current) return
+    const row = document.querySelector<HTMLElement>(`[data-row-index="${focusedIndex}"]`)
+    if (!row) return
+    served.current = focusRequest
+    row.focus()
+  }, [focusRequest, focusedIndex, range.start, range.end])
+
+  const visible = index.slice(range.start, range.end)
 
   return (
-    <table className="w-full border-collapse text-sm" aria-rowcount={index.length}>
-      <thead className="sticky top-0 bg-zinc-950 text-xs uppercase tracking-wide text-zinc-500">
-        <tr className="border-b border-zinc-800">
-          <th className="px-3 py-2 text-left font-medium">Par</th>
-          <th className="px-3 py-2 text-right font-medium">Último</th>
-          <th className="px-3 py-2 text-right font-medium">24 h</th>
-          <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">
-            Máximo
-          </th>
-          <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">
-            Mínimo
-          </th>
-          <th className="px-3 py-2 text-right font-medium">Volumen</th>
-        </tr>
-      </thead>
-      <tbody>
-        {visible.map((symbol, position) => (
-          <TapeRow key={symbol} symbol={symbol} index={position} />
-        ))}
-      </tbody>
-    </table>
+    <div
+      role="grid"
+      aria-label="Precios del mercado"
+      aria-rowcount={index.length}
+      className="text-sm"
+      onKeyDown={onKeyDown}
+    >
+      <div role="rowgroup" className="sticky top-0 z-10">
+        <TapeHeader sort={sort} onSortChange={onSortChange} />
+      </div>
+
+      <div
+        ref={containerRef}
+        className="h-[clamp(18rem,60vh,42rem)] overflow-y-auto overflow-x-hidden"
+      >
+        {/* El espaciador mide la tabla entera: 3.162 filas de 28 px son 88.536
+            px de barra de scroll, aunque en el DOM haya veinte. */}
+        <div style={{ height: range.totalHeight }}>
+          <div
+            role="rowgroup"
+            style={{ transform: `translateY(${range.offsetY}px)` }}
+          >
+            {visible.map((symbol, position) => {
+              const absolute = range.start + position
+              return (
+                <TapeRow
+                  key={symbol}
+                  symbol={symbol}
+                  index={absolute}
+                  focused={absolute === focusedIndex}
+                  onFocus={setFocusedIndex}
+                />
+              )
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
