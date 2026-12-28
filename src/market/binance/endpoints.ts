@@ -36,10 +36,33 @@ export function tradeStream(symbol: SymbolId): string {
 }
 
 /**
- * Profundidad del libro cada 100 ms: ~4,9 mensajes por segundo y símbolo.
+ * Lo alto del libro: mejor compra y mejor venta, cada vez que cambian.
  *
- * Es la única palanca medida que lleva el caudal a mil mensajes por segundo, el
- * número que el proyecto presume. Por eso no es solo de la ficha de detalle.
+ * **Esta es la palanca del caudal**, y es la palanca medida: 200 símbolos dan
+ * 944 mensajes por segundo, contra 379 de `@depth@100ms` sondeado en el mismo
+ * minuto. Dos razones más para preferirla sobre la profundidad:
+ *
+ * - El mensaje **trae el símbolo**, así que funciona sobre `/ws` con
+ *   `SUBSCRIBE`. Los streams parciales de profundidad (`@depth5@100ms`) no lo
+ *   traen y obligarían a cambiar de endpoint, que es la trampa más cara del
+ *   proyecto.
+ * - Lo que entrega es **correcto por sí solo**. Mantener un libro local con el
+ *   stream diferencial exige la foto REST y el control de secuencia; aquí no hay
+ *   nada que reconstruir, y por tanto nada que inventar.
+ *
+ * Ojo con el nombre: el agregado de todo el mercado, `!bookTicker`, está
+ * retirado y no entrega un solo paquete. El individual sí.
+ */
+export function bookTickerStream(symbol: SymbolId): string {
+  return `${symbol.toLowerCase()}@bookTicker`
+}
+
+/**
+ * Profundidad del libro cada 100 ms: unos 2 mensajes por segundo y símbolo.
+ *
+ * Es de la ficha de detalle de la fase 5, donde hay una escalera que pintar. Para
+ * el caudal se usa `@bookTicker`, que mide más del doble y no necesita libro
+ * local.
  */
 export function depthStream(symbol: SymbolId): string {
   return `${symbol.toLowerCase()}@depth@100ms`

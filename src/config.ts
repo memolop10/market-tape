@@ -26,10 +26,45 @@ export const OVERSCAN_ROWS = 3
 /**
  * Cuántos pares líquidos se suscriben al arrancar.
  *
- * Medido: 200 streams `@trade` dan ~130 actualizaciones por segundo de mediana;
- * 200 de `@depth@100ms`, unas mil. El tope de Binance son 1.024 por conexión.
+ * Son dos streams por par —`@trade` y `@bookTicker`—, así que 200 son 400
+ * suscripciones, lejos del tope de 1.024 por conexión. Medido con el sondeo:
+ * 200 `@bookTicker` dan 944 mensajes por segundo y 200 `@trade` unos 130.
  */
 export const WARM_STREAMS = 200
+
+/**
+ * Tope de pares que la URL puede pedir.
+ *
+ * Son dos streams por par y Binance admite 1.024 por conexión —el número vive
+ * en `binance/endpoints.ts`, que es de quien es; aquí solo está la mitad y el
+ * porqué, para que `config.ts` no tenga que saber de Binance—.
+ */
+const MAX_WARM_STREAMS = 512
+
+/** El parámetro que la mueve: `?streams=50`. */
+export const STREAM_COUNT_PARAM = 'streams'
+
+/**
+ * Cuántos pares calentar, leído de la URL.
+ *
+ * Existe para poder medir. La comparación contra `?render=full` es binaria si
+ * el caudal no se puede mover: a 1.400 mensajes por segundo el modo ingenuo no
+ * se degrada, deja la pestaña sin responder, y de ahí no sale una tabla de
+ * antes y después sino una anécdota. Con `?streams=50` se mide el mismo modo a
+ * un caudal que todavía respira.
+ *
+ * Se acota entre 0 y el tope de Binance: un `?streams=99999` pediría más
+ * suscripciones de las que la conexión admite y el socket cerraría, que es
+ * exactamente lo que no puede provocar un parámetro de la URL.
+ */
+export function readStreamCount(search: string): number {
+  const raw = new URLSearchParams(search).get(STREAM_COUNT_PARAM)
+  if (raw === null) return WARM_STREAMS
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0) return WARM_STREAMS
+  // Dos streams por par, así que el tope de pares es la mitad del de streams.
+  return Math.min(Math.floor(value), MAX_WARM_STREAMS)
+}
 
 /** Presupuesto por cuadro a 60 Hz. La fase 4 mide contra esto, no contra «rápido». */
 export const FRAME_BUDGET_MS = 16

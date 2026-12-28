@@ -372,7 +372,12 @@ export const createFeed: CreateFeed = ({
     offEvent?.()
     offEvent = source.transport.onEvent(onEvent)
     source.transport.start()
-    source.transport.setSubscriptions({ allTickers: true, trades: [], depth: [] })
+    source.transport.setSubscriptions({
+      allTickers: true,
+      trades: [],
+      book: [],
+      depth: [],
+    })
 
     // Las dos cosas a la vez: que el socket llegue a vivo y que la foto llegue
     // entera. Que falle cualquiera de las dos descarta la fuente, porque una
@@ -403,6 +408,11 @@ export const createFeed: CreateFeed = ({
       source.transport.setSubscriptions({
         allTickers: true,
         trades: liquidos,
+        // Lo alto del libro de esos mismos pares. Son dos streams por símbolo y
+        // 400 en total, lejos del tope de 1.024 por conexión, y es lo que lleva
+        // el caudal de unos 130 mensajes por segundo a cerca de mil: el número
+        // que el proyecto presume, medido y no estimado.
+        book: liquidos,
         depth: [],
       })
     }

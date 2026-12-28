@@ -19,6 +19,10 @@ const SUBSCRIBE_OK = `{"result":null,"id":1}`
 
 const SUBSCRIPTION_LIST = `{"result":["!ticker@arr","!miniTicker@arr"],"id":3}`
 
+// Capturado del socket: `@bookTicker` llega **sin `e` y sin `E`**, que es lo
+// que obliga a reconocerlo por la forma y lo que deja su parche sin hora.
+const BOOK_TICKER = `{"u":106184798730,"s":"BTCUSDT","b":"48577.09000000","B":"3.29715000","a":"48577.10000000","A":"3.50666000"}`
+
 const DEPTH_UPDATE = `{"e":"depthUpdate","E":1798267189017,"s":"BTCUSDT","U":1,"u":2,"b":[["48986.00","1.5"]],"a":[["48987.00","2.0"]]}`
 
 describe('parseMessage con !miniTicker@arr', () => {
@@ -143,5 +147,43 @@ describe('parseMessage con lo que no entiende', () => {
     const envuelto = `{"stream":"ethusdt@trade","data":${TRADE}}`
 
     expect(parseMessage(envuelto)).toBeNull()
+  })
+})
+
+/**
+ * La palanca del caudal de la fase 4: 200 de estos son 944 mensajes por
+ * segundo. Si el parseo se los comiera, la medición contaría mensajes que el
+ * proyecto no procesa.
+ */
+describe('parseMessage con @bookTicker', () => {
+  it('reconoce el mensaje que llega sin nombre de evento', () => {
+    expect(parseMessage(BOOK_TICKER)).toEqual({
+      type: 'quotes',
+      patches: [
+        {
+          symbol: 'BTCUSDT',
+          bid: 48577.09,
+          ask: 48577.1,
+          // Sin hora a propósito: el mensaje no la trae, y poner la de llegada
+          // dejaría el reloj de la cotización a merced del reloj del navegador.
+          updatedAt: 0,
+        },
+      ],
+    })
+  })
+
+  // Lo alto del libro no es una operación. Escribirlo en `last` movería el
+  // precio de la tabla —y su parpadeo— con un cruce que no ocurrió.
+  it('no toca el último precio', () => {
+    const event = parseMessage(BOOK_TICKER)
+    if (event?.type !== 'quotes') throw new Error('se esperaban parches')
+
+    expect(event.patches[0].last).toBeUndefined()
+  })
+
+  // La respuesta a un SUBSCRIBE tampoco trae `e`: si se reconociera el libro
+  // solo por «no tiene evento», cada control entraría como parche vacío.
+  it('no confunde la respuesta de control con un libro', () => {
+    expect(parseMessage(SUBSCRIBE_OK)).toEqual({ type: 'control' })
   })
 })

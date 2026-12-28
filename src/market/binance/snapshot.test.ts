@@ -8,6 +8,10 @@ import type { Ticker24h } from '@/market/binance/schema'
  * BTCUSDT por el caso normal, SHIBUSDT porque sus ocho decimales son donde un
  * `parseFloat` descuidado pierde precisión, y BCCBTC porque es uno de los 612
  * pares retirados que la foto sigue trayendo con todo a cero.
+ *
+ * `askPrice` se añadió después, al crecer el esquema para el spread, y es el
+ * tick siguiente al `bidPrice` de la captura en vez de un valor de la misma
+ * respuesta: queda dicho para que nadie lo cite como dato de mercado.
  */
 const FIXTURE = [
   {
@@ -16,6 +20,7 @@ const FIXTURE = [
     priceChangePercent: '-1.449',
     lastPrice: '48972.08000000',
     bidPrice: '48972.17000000',
+    askPrice: '48972.18000000',
     openPrice: '49692.21000000',
     highPrice: '50704.68000000',
     lowPrice: '48741.45000000',
@@ -31,6 +36,7 @@ const FIXTURE = [
     priceChangePercent: '-2.462',
     lastPrice: '0.00000317',
     bidPrice: '0.00000316',
+    askPrice: '0.00000317',
     openPrice: '0.00000325',
     highPrice: '0.00000330',
     lowPrice: '0.00000315',
@@ -46,6 +52,7 @@ const FIXTURE = [
     priceChangePercent: '0',
     lastPrice: '0.00000000',
     bidPrice: '0.00000000',
+    askPrice: '0.00000000',
     openPrice: '0.00000000',
     highPrice: '0.00000000',
     lowPrice: '0.00000000',
@@ -92,6 +99,8 @@ describe('quoteFromTicker', () => {
       // Binance manda '1247210080.28039160' y un doble no llega a tanto: este es
       // el número que de verdad existe después de convertirlo.
       quoteVolume: 1247210080.2803917,
+      bid: 48972.17,
+      ask: 48972.18,
       previous: 48972.08,
       updatedAt: 1798262904002,
     })
@@ -129,6 +138,8 @@ describe('fetchSnapshot', () => {
     const [quote] = await fetchSnapshot()
 
     expect(Object.keys(quote).sort()).toEqual([
+      'ask',
+      'bid',
       'high',
       'last',
       'low',

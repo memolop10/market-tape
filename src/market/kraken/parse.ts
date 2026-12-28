@@ -36,6 +36,10 @@ export function quoteFromKraken(ticker: WireKrakenTicker): Quote {
     low: ticker.low,
     volume: ticker.volume,
     quoteVolume: ticker.volume * ticker.vwap,
+    // Kraken manda el libro en el mismo ticker, así que el respaldo enseña el
+    // spread sin pedir nada aparte. Es lo único donde sale ganando a Binance.
+    bid: ticker.bid,
+    ask: ticker.ask,
     previous: ticker.last,
     updatedAt: updatedAt(ticker),
   }
@@ -50,6 +54,8 @@ export function patchFromKraken(ticker: WireKrakenTicker): QuotePatch {
     low: ticker.low,
     volume: ticker.volume,
     quoteVolume: ticker.volume * ticker.vwap,
+    bid: ticker.bid,
+    ask: ticker.ask,
     updatedAt: updatedAt(ticker),
   }
 }

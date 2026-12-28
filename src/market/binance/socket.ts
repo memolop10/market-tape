@@ -13,6 +13,7 @@
 import {
   ALL_MINI_TICKERS,
   STREAM_URL,
+  bookTickerStream,
   depthStream,
   tradeStream,
 } from '@/market/binance/endpoints'
@@ -33,6 +34,7 @@ export type CreateBinanceTransport = (
 const NO_SUBSCRIPTIONS: Subscriptions = {
   allTickers: false,
   trades: [],
+  book: [],
   depth: [],
 }
 
@@ -40,6 +42,7 @@ function streamNames(subscriptions: Subscriptions): Set<string> {
   const names = new Set<string>()
   if (subscriptions.allTickers) names.add(ALL_MINI_TICKERS)
   for (const symbol of subscriptions.trades) names.add(tradeStream(symbol))
+  for (const symbol of subscriptions.book) names.add(bookTickerStream(symbol))
   for (const symbol of subscriptions.depth) names.add(depthStream(symbol))
   return names
 }

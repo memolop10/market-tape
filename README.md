@@ -6,12 +6,22 @@ trabe.
 
 El reto no es lo que se ve. Es la cantidad de datos que entra por detrás.
 
-> **Estado: fases 0 a 3 cerradas, la 4 casi.** El tablero está publicado y en
-> vivo: 741 pares contra USDT con scroll fluido, filtro y orden, respaldo de
-> Kraken, reconexión con resync y botón de pausa. El antes y después contra
-> `?render=full` ya está medido y está más abajo; lo que falta de la fase 4 es
-> llevar el caudal a mil mensajes por segundo con `@depth@100ms`, que arrastra
-> parte de la fase 5. El plan completo está en [PLAN.md](./PLAN.md).
+**[Abrir el tablero](https://market-tape-bit.netlify.app/)** ·
+[el mismo con el modo de fuerza bruta](https://market-tape-bit.netlify.app/?render=full),
+para ver el antes en vivo.
+
+> Si lo abres desde EE. UU. o desde otro país donde Binance está bloqueado,
+> verás los pares de Kraken contra USD en vez de los de Binance contra USDT: la
+> conexión sale de tu navegador, y eso es exactamente lo que el respaldo existe
+> para resolver. La insignia dice en todo momento de dónde salen los precios.
+
+> **Estado: fases 0 a 4 cerradas.** El tablero está publicado y en vivo: 741
+> pares contra USDT con scroll fluido, filtro y orden, respaldo de Kraken,
+> reconexión con resync, botón de pausa y **1.440 mensajes por segundo de
+> mediana** entrando mientras el peor cuadro se queda en 1,1 ms. El antes y
+> después contra `?render=full` está medido más abajo. Quedan la ficha del
+> instrumento (fase 5) y la tarjeta del portafolio (fase 6). El plan completo
+> está en [PLAN.md](./PLAN.md).
 
 ## El problema, en un párrafo
 
@@ -56,8 +66,9 @@ Todo verificado contra la API en vivo, no citado de memoria:
 | --- | --- | --- |
 | Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | 3.779 símbolos y 1,9 MB; 3.167 con precio de verdad, 741 de ellos en USDT |
 | Refresco de la tabla | `wss://stream.binance.com:9443/ws/!miniTicker@arr` | Un paquete por segundo con los símbolos que se movieron: ~54 por paquete, ~41 actualizaciones/s |
-| El caudal de verdad | `<símbolo>@trade` | Cada operación individual, sin límite de frecuencia. BTCUSDT ~15/s, ETHUSDT ~10/s |
-| Profundidad | `<símbolo>@depth@100ms` | ~4,9 mensajes/s por símbolo, sostenidos |
+| El caudal de verdad | `<símbolo>@bookTicker` | Mejor compra y mejor venta cada vez que cambian: **200 pares dan 944 mensajes/s** |
+| Las operaciones | `<símbolo>@trade` | Cada cruce individual, sin límite de frecuencia. BTCUSDT ~15/s, ETHUSDT ~10/s |
+| Profundidad | `<símbolo>@depth@100ms` | 200 pares dan 379 mensajes/s. Es de la escalera de la fase 5, no del caudal |
 
 Las claves del stream son de una letra y **todos los valores llegan como
 texto**: `s` símbolo, `c` último precio, `o` apertura de 24 h, `h`/`l` máximo y
@@ -68,7 +79,10 @@ fuente tiene su propio normalizador. `miniTicker` **no trae la variación de
 
 `!ticker@arr`, el stream agregado que la documentación describe, **acepta la
 suscripción y no entrega un solo paquete** —comprobado 30 s en tres hosts—, igual
-que `!bookTicker`. Por eso la tabla se alimenta de `!miniTicker@arr`.
+que `!bookTicker`. Por eso la tabla se alimenta de `!miniTicker@arr`. Ojo con el
+nombre: el agregado `!bookTicker` está muerto, pero el individual
+`<símbolo>@bookTicker` está vivo y es de donde sale el caudal del proyecto. Lo
+que pinta es la columna de spread: 0,0 pb en BTCUSDT y 25 pb en un par dormido.
 
 Binance está bloqueado en algunos países, EE. UU. entre ellos, y la conexión
 sale del navegador de quien abre el enlace. Por eso hay **dos fuentes**: el feed
@@ -164,32 +178,49 @@ corrección que hizo falta para que la comparación significara algo: por separa
 se tapan entre sí. Sin suscripción por clave —un render del árbol por mensaje— y
 sin virtualización —las 741 filas en el DOM en vez de las 29 que caben—.
 
-| Con el caudal entrando y la tabla en scroll | Market Tape | `?render=full` |
+El caudal se mueve con `?streams=N`, que es cuántos pares líquidos se calientan
+con `@trade` y `@bookTicker`. Hace falta para medir: a pleno caudal la
+comparación no da una tabla, da un «va» contra un «no responde».
+
+**A caudal bajo** —`?streams=0`, solo `!miniTicker@arr`, unos 50 mensajes por
+segundo—, que es donde los dos modos siguen vivos:
+
+| ~50 msg/s | Market Tape | `?render=full` |
 | --- | --- | --- |
 | Filas en el DOM | **29** | 741 |
-| Vaciados por segundo | 21 | 67, uno por mensaje |
-| Peor cuadro del vaciado, mediana por segundo | **0,70 ms** | 3,70 ms |
-| Peor cuadro del vaciado, pico | **1,0 ms** | 5,4 ms |
-| Peor interacción medida (Event Timing) | **24 ms** | 104 ms |
-| Peor tecla | **24 ms** | 64 ms |
-| CLS mientras se usa | 0,0002 | 0 |
+| Peor tecla (Event Timing) | **24 ms** | 40 ms |
+| Peor cuadro del vaciado, mediana | **0,70 ms** | 1,00 ms |
 | Tareas de más de 50 ms | 0 | 0 |
 
-Chrome sobre Windows 11, las dos series seguidas para que el mercado no fuera
-otro: 139 mensajes por segundo de mediana en el modo normal y 67 en el de fuerza
-bruta. Al modo lento le tocó **menos** caudal, así que el margen va en su contra
-y no a su favor.
+**A caudal normal** —los 200 pares de siempre, 1.440 mensajes por segundo de
+mediana y picos de 3.904—:
 
-Y dos cosas que la tabla no dice, porque un número sin su letra pequeña es
+| ~1.440 msg/s | Market Tape | `?render=full` |
+| --- | --- | --- |
+| Filas en el DOM | **29** | 741 |
+| Peor tecla | **24 ms** | — |
+| Peor cuadro del vaciado, mediana | **0,80 ms** | — |
+| Peor cuadro del vaciado, pico | **1,10 ms** | — |
+| Tareas de más de 50 ms | **0** | — |
+| CLS mientras se usa | **0,0001** | — |
+
+Los guiones no son pereza: **la versión ingenua deja de responder**. Con la tabla
+entera en el DOM y un render por mensaje, el hilo principal no suelta el control;
+Chrome no ejecuta un script de medición en 45 segundos ni llega a capturar la
+pantalla. Pasa ya con 25 pares. Ese es el resultado honesto a ese caudal, y dice
+más que un número: a 1.440 mensajes por segundo lo ingenuo no se degrada, se
+muere, mientras el otro modo gasta 1,1 ms en su peor cuadro de los 16 que tiene.
+
+Chrome sobre Windows 11, series seguidas para que el mercado fuera el mismo. Y
+una cosa que las tablas no dicen, porque un número sin su letra pequeña es
 publicidad:
 
-- **Ninguno de los dos modos produjo una sola tarea larga.** A 140 mensajes por
-  segundo, una máquina de hoy aguanta también la versión ingenua: lo que se
-  degrada es la respuesta a la tecla —de 24 a 104 ms, cuatro veces—, no la
-  fluidez. El caudal que de verdad la rompe es el de `@depth@100ms`, unas mil
-  actualizaciones por segundo, y para eso el parseo tiene que dejar de tirar los
-  mensajes de profundidad: medir con mensajes que el proyecto descarta sería un
-  truco, no una demostración. Es lo que falta para cerrar esta medición.
+- **A 50 mensajes por segundo, la versión ingenua también vale.** La diferencia
+  son 16 ms de tecla, y ninguno de los dos produce una sola tarea larga. Quien
+  escribe la versión fácil y la prueba con un stream no se encuentra ningún
+  problema, y tiene razón hasta que el caudal sube. Esa es la mitad honesta de la
+  demostración: esto no es más rápido en una pantalla cualquiera, es lo que sigue
+  en pie cuando entran mil quinientos mensajes por segundo.
 - **El CLS no es cero, es 0,011**, y el proyecto venía diciendo que sí. No pasa
   con la tabla en marcha —ahí son 0,0002— sino en el arranque, cuando el aviso
   de «cargando» deja sitio a la tabla. Es un salto real y queda contado.
@@ -213,9 +244,13 @@ antes solo se puede contar.
 
 El botón de **pausa** es lo que permite enseñarlo sin recargar: congela la cinta
 —deja de vaciar el buffer, no de pintar—, y al reanudar entra de una vez todo lo
-que se movió, porque el buffer ya lo fundió por símbolo. En pausa la insignia lo
-dice: un tablero congelado con el punto verde sería justo la mentira que el
-proyecto promete no contar.
+que se movió, porque el buffer ya lo fundió por símbolo. Medido: cinco segundos
+en pausa con 1.060 mensajes por segundo entrando, y el segundo en que se reanuda
+sigue costando **0,80 ms** de peor cuadro. No hay avalancha porque lo que se
+acumula no son cinco mil mensajes, es un parche por símbolo que se movió.
+
+En pausa la insignia lo dice con todas las letras: un tablero congelado con el
+punto verde sería justo la mentira que el proyecto promete no contar.
 
 La medición vive en `src/metrics/`: `frameMeter.ts` cronometra cada vaciado con
 una ventana de un segundo —el peor cuadro además de la mediana, porque la media
@@ -232,8 +267,9 @@ npm run typecheck   # tsc -b
 npm test            # vitest, una pasada
 npm run test:watch
 
-node scripts/sondeo-binance.mjs 200 trade   # mide el caudal real de los streams
-node scripts/sondeo-binance.mjs 200 depth   # el montaje que llega a ~1.000 msg/s
+node scripts/sondeo-binance.mjs 200 book    # la palanca del caudal: 944 msg/s
+node scripts/sondeo-binance.mjs 200 trade   # las operaciones: ~130 msg/s
+node scripts/sondeo-binance.mjs 200 depth   # la profundidad: 379 msg/s
 ```
 
 Node 22. El alias `@/` apunta a `src/`. Las pruebas viven junto a lo que
@@ -242,7 +278,8 @@ prueban.
 ## Stack
 
 React 19 · TypeScript · Vite 8 · Tailwind v4 · Vitest + Testing Library ·
-Netlify.
+Netlify, publicado solo en cada push a `main`:
+[market-tape-bit.netlify.app](https://market-tape-bit.netlify.app/).
 
 ---
 

@@ -228,6 +228,8 @@ export const createQuoteStore: CreateQuoteStore = (initial) => {
           const low = patch.low ?? current.low
           const volume = patch.volume ?? current.volume
           const quoteVolume = patch.quoteVolume ?? current.quoteVolume
+          const bid = patch.bid ?? current.bid
+          const ask = patch.ask ?? current.ask
 
           // Si nada cambió de verdad, no se sustituye el objeto y no se notifica.
           // Pasa más de lo que parece: `!miniTicker@arr` reenvía cada segundo
@@ -238,7 +240,9 @@ export const createQuoteStore: CreateQuoteStore = (initial) => {
             high === current.high &&
             low === current.low &&
             volume === current.volume &&
-            quoteVolume === current.quoteVolume
+            quoteVolume === current.quoteVolume &&
+            bid === current.bid &&
+            ask === current.ask
           ) {
             continue
           }
@@ -251,11 +255,18 @@ export const createQuoteStore: CreateQuoteStore = (initial) => {
             low,
             volume,
             quoteVolume,
+            bid,
+            ask,
             // El anterior solo se mueve cuando el precio se mueve: si cambiara
             // con una actualización de volumen, la celda parpadearía sin que el
             // precio hubiera cambiado.
             previous: last === current.last ? current.previous : current.last,
-            updatedAt: patch.updatedAt,
+            // La mayor de las dos, no la del parche. Un parche de `@bookTicker`
+            // llega sin hora —cero—, y escribirla tal cual haría retroceder el
+            // reloj de la cotización: el resync siguiente la vería más vieja de
+            // lo que es y pisaría con la foto un precio que ya era más nuevo.
+            updatedAt:
+              patch.updatedAt > current.updatedAt ? patch.updatedAt : current.updatedAt,
           })
           touched.push(symbol)
         }

@@ -79,6 +79,10 @@ export const createUpdateBuffer: CreateUpdateBuffer = () => {
       if (patch.low !== undefined) current.low = patch.low
       if (patch.volume !== undefined) current.volume = patch.volume
       if (patch.quoteVolume !== undefined) current.quoteVolume = patch.quoteVolume
+      // El libro se pisa por orden de llegada y no por hora: `@bookTicker` no
+      // manda ninguna, y dentro del mismo cuadro el último que llegó es el bueno.
+      if (patch.bid !== undefined) current.bid = patch.bid
+      if (patch.ask !== undefined) current.ask = patch.ask
 
       // El último precio es el único campo que no se pisa por orden de llegada,
       // sino por hora del dato. `!miniTicker@arr` resume el segundo anterior, así

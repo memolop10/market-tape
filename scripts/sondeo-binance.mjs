@@ -8,7 +8,8 @@
  *
  *   node scripts/sondeo-binance.mjs              # montaje por defecto
  *   node scripts/sondeo-binance.mjs 200 trade 25 # 200 símbolos, @trade, 25 s
- *   node scripts/sondeo-binance.mjs 200 depth    # la palanca de los mil msg/s
+ *   node scripts/sondeo-binance.mjs 200 depth    # profundidad, diferencial
+ *   node scripts/sondeo-binance.mjs 200 book     # el mejor precio de cada lado
  *
  * No necesita clave ni dependencias: Node 22 ya trae `fetch` y `WebSocket`.
  */
@@ -16,7 +17,15 @@
 const [, , nArg = '50', tipo = 'trade', segsArg = '20'] = process.argv
 const n = Number(nArg)
 const segundos = Number(segsArg)
-const sufijo = tipo === 'depth' ? '@depth@100ms' : '@trade'
+const SUFIJOS = {
+  trade: '@trade',
+  depth: '@depth@100ms',
+  // El de todo el mercado (`!bookTicker`) está retirado y no entrega un
+  // paquete; el individual es otro stream y hay que medirlo aparte en vez de
+  // darlo por muerto con él.
+  book: '@bookTicker',
+}
+const sufijo = SUFIJOS[tipo] ?? SUFIJOS.trade
 
 // Los pares más líquidos primero: suscribirse a los 3.779 símbolos daría una
 // media engañosa, porque la cola del mercado no cotiza.
@@ -54,7 +63,9 @@ ws.onmessage = (ev) => {
     paquetesDeMini++
     simbolosDeMini += m.length
     cuantas = m.length
-  } else if (m.e) {
+  } else if (m.e || m.s) {
+    // `@bookTicker` no manda `e`: se reconoce por el símbolo. Sin esta rama, el
+    // sondeo contaría cero y parecería otro stream muerto.
     individuales++
     cuantas = 1
   } else {

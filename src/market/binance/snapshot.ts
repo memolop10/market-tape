@@ -56,6 +56,11 @@ export const quoteFromTicker: QuoteFromTicker = (ticker) => {
     low: Number(ticker.lowPrice),
     volume: Number(ticker.volume),
     quoteVolume: Number(ticker.quoteVolume),
+    // El libro de la foto, para que el spread no sea un guion hasta que llegue
+    // el primer `@bookTicker`. De los 741 pares solo 200 se suscriben al libro:
+    // el resto se queda con este, que es viejo pero es real.
+    bid: Number(ticker.bidPrice),
+    ask: Number(ticker.askPrice),
     // Al cargar no hay precio anterior. Igualarlo al último deja la fila sin
     // color, que es lo honesto: todavía no se ha movido delante de nadie.
     previous: last,

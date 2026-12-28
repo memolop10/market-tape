@@ -79,8 +79,9 @@ memoria. Lo que había aquí antes no era correcto; lo que sigue sí.
 | --- | --- | --- |
 | Foto inicial y resync | `GET api.binance.com/api/v3/ticker/24hr` | El universo completo: **3.779 símbolos** y **1,9 MB** sin filtrar. Con precio de verdad hay **3.167**: los otros 612 son pares retirados que llegan con todo a cero. En USDT, 741 |
 | Refresco de la tabla | `wss://stream.binance.com:9443/ws/!miniTicker@arr` | Un paquete **por segundo** con los símbolos que se movieron: **~54 por paquete**, ~41 actualizaciones/s, 435 símbolos distintos en 30 s |
-| El caudal de verdad | `wss://stream.binance.com:9443/ws/<símbolo>@trade` | Cada operación individual, **sin límite de frecuencia**. BTCUSDT ~15/s, ETHUSDT ~10/s, XRPUSDT ~0,7/s |
-| Profundidad y caudal a demanda | `<símbolo>@depth@100ms` | **~4,9 mensajes/s por símbolo**, sostenidos |
+| El caudal de verdad | `<símbolo>@bookTicker` | Mejor compra y mejor venta cada vez que cambian: **944 mensajes/s con 200 pares**, medido el 28 de diciembre |
+| Las operaciones | `wss://stream.binance.com:9443/ws/<símbolo>@trade` | Cada cruce individual, **sin límite de frecuencia**. BTCUSDT ~15/s, ETHUSDT ~10/s, XRPUSDT ~0,7/s |
+| Profundidad | `<símbolo>@depth@100ms` | **379 mensajes/s con 200 pares**, sondeado el mismo minuto que el libro |
 
 Los campos del stream llegan con claves de una letra y **todos como texto**: `s`
 símbolo, `c` último precio, `o` apertura de 24 h, `h`/`l` máximo y mínimo, `v`
@@ -121,14 +122,24 @@ dimensiona el buffer. Medido:
 | Solo `!miniTicker@arr` | ~41 |
 | 5 `@trade` de pares líquidos | ~30 |
 | `!miniTicker@arr` + 200 `@trade` | mediana **131**, p95 **321**, pico **372** |
-| `@depth@100ms` × 200 símbolos | **~1.000**, sostenidas |
+| `@depth@100ms` × 200 símbolos | **379**, mediana 454 |
+| **`@bookTicker` × 200 símbolos** | **944**, mediana 847, pico **2.368** |
+| Lo que monta el proyecto (`@trade` + `@bookTicker` × 200) | mediana **1.440**, pico **3.904** en el navegador |
 
 De ahí salen dos consecuencias para el código. La primera: el tope de Binance es
 de **1.024 streams por conexión** y **5 mensajes entrantes por segundo**, así que
-las suscripciones van en pocos lotes grandes, no una por símbolo. La segunda: si
-el titular del proyecto es «mil por segundo», la palanca que lo sostiene es
-`@depth@100ms`, no `@trade` —y eso sube la profundidad de mercado de la fase 5 a
-una pieza que conviene tener antes, aunque sea sin pintar.
+las suscripciones van en pocos lotes grandes, no una por símbolo. La segunda: la
+palanca que sostiene el titular de «mil por segundo» es **`@bookTicker`**, y no
+la profundidad como suponía este plan.
+
+Ese cambio no fue una preferencia, fue lo que permitió no hacer trampa. El stream
+diferencial de profundidad obliga a mantener un libro local con foto REST y
+control de secuencia para que sus mensajes signifiquen algo; sin eso, el parseo
+los tira y la medición contaría mensajes que el proyecto no procesa. `@bookTicker`
+entrega **lo alto del libro ya correcto**, trae el símbolo dentro —así que sirve
+sobre `/ws` con `SUBSCRIBE`, sin cambiar de endpoint— y mide más del doble. Y lo
+que llega se pinta: la columna de spread. La profundidad vuelve a su sitio, la
+escalera de la fase 5.
 
 ### Por qué cripto y no acciones
 
@@ -148,7 +159,8 @@ es publicable aunque se pare a la mitad.
       —lint, tipos, pruebas y build—, `netlify.toml` y los cuatro endpoints
       verificados contra la API en vivo. **Cerrada del todo:** el repo ya está
       conectado en el panel de Netlify, como los otros cuatro proyectos, y cada
-      push a `main` publica el sitio.
+      push a `main` publica el sitio en
+      [market-tape-bit.netlify.app](https://market-tape-bit.netlify.app/).
 - [x] **Fase 1 — La tubería.** Conexión a `!miniTicker@arr` *y* a un puñado de
       streams `@trade`, foto inicial por REST, buffer vaciado por
       `requestAnimationFrame`, almacén externo y una tabla corta de treinta
@@ -170,7 +182,7 @@ es publicable aunque se pare a la mitad.
       cuando una agota sus ocho intentos, y cuando no queda ninguna lo dice y
       ofrece reintentar a mano.
       *Queda enseñable: apagas el wifi y el tablero se comporta.*
-- [ ] **Fase 4 — La prueba.** Hecho: el cronómetro del vaciado con ventana de un
+- [x] **Fase 4 — La prueba.** Hecho: el cronómetro del vaciado con ventana de un
       segundo, `web-vitals` cableado, la lectura de `?render=full`, el panel de
       cifras a 1 Hz y las pruebas del almacén, del buffer y de la ventana
       visible. Y el **botón de pausa**, que congela la cinta para poder leer una
@@ -189,13 +201,20 @@ es publicable aunque se pare a la mitad.
       cuándo se vacía el buffer, y así los dos modos daban lo mismo porque la
       celda seguía suscrita por clave y la ventana seguía limitando el render a
       29 filas. Ahora el modo apaga las dos decisiones a la vez.
-      Queda una sola cosa, y es la que de verdad falta: **el caudal de mil
-      mensajes por segundo**. A 140 ninguno de los dos modos produce una tarea
-      larga, así que la diferencia se ve en la tecla y no en la fluidez. La
-      palanca medida es `@depth@100ms`, y para usarla el parseo tiene que dejar
-      de tirar los `depthUpdate` —medir con mensajes que el proyecto descarta
-      sería un truco—. Eso adelanta la profundidad de la fase 5, como ya
-      anticipaba este plan.
+      Y el **caudal de verdad**, que era lo que faltaba: 200 pares de
+      `@bookTicker` junto a sus `@trade` dan **1.440 mensajes por segundo de
+      mediana y picos de 3.904** en el navegador. Ahí el tablero gasta 1,1 ms en
+      su peor cuadro de 16 y responde a la tecla en 24 ms, y el modo ingenuo
+      **deja de responder**: con las 741 filas en el DOM y un render por mensaje,
+      Chrome no ejecuta un script en 45 s. Por eso existe `?streams=N`, para
+      poder comparar a un caudal donde los dos vivan.
+      La palanca no fue `@depth@100ms` como suponía este plan: el stream
+      diferencial obliga a mantener un libro local para que sus mensajes
+      signifiquen algo, y medir con mensajes que el parseo tira habría sido un
+      truco. `@bookTicker` mide más del doble —944 contra 379—, trae el símbolo
+      dentro y entrega un dato correcto que además se pinta, en la columna de
+      spread. La profundidad vuelve a la fase 5, que es donde hay una escalera
+      que dibujar.
       *Queda enseñable: los números que respaldan la palabra «rendimiento».*
 - [ ] **Fase 5 — El detalle.** Ficha del instrumento con el stream `@trade`,
       sparkline y profundidad de mercado. La profundidad conviene adelantarla:

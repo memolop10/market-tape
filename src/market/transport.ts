@@ -23,7 +23,14 @@ export type Subscriptions = {
   allTickers: boolean
   /** Pares con la cinta de operaciones abierta. */
   trades: readonly SymbolId[]
-  /** Pares con profundidad: la palanca del caudal, además del detalle. */
+  /**
+   * Pares con lo alto del libro.
+   *
+   * Es la palanca del caudal: 200 de estos son 944 mensajes por segundo
+   * medidos, más del doble que la misma cantidad de profundidad.
+   */
+  book: readonly SymbolId[]
+  /** Pares con profundidad: la escalera del detalle, en la fase 5. */
   depth: readonly SymbolId[]
 }
 

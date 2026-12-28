@@ -29,6 +29,16 @@ export type Quote = {
   /** Volumen en moneda de cotización: es por lo que se ordena la tabla. */
   quoteVolume: number
   /**
+   * Mejor compra y mejor venta del libro, lo alto de la escalera.
+   *
+   * Vienen de `<símbolo>@bookTicker` en Binance y del propio ticker en Kraken,
+   * y cero significa «todavía no se sabe»: la foto REST los trae, pero un par
+   * sin libro los deja en cero y la celda pinta un guion en vez de inventar un
+   * spread del 100 %.
+   */
+  bid: number
+  ask: number
+  /**
    * El precio anterior, solo para el parpadeo de la celda.
    *
    * Lo guarda el almacén porque ahí ya está a mano. Si lo recordara la celda,
@@ -54,6 +64,17 @@ export type QuotePatch = {
   low?: number
   volume?: number
   quoteVolume?: number
+  bid?: number
+  ask?: number
+  /**
+   * Hora del dato, en ms.
+   *
+   * `@bookTicker` no manda ninguna, y ahí va **cero** en vez de la hora de
+   * llegada: el reloj del navegador puede ir por delante del de Binance, y un
+   * parche de libro con hora local adelantada haría que el almacén descartara
+   * los precios que llegaran después con la hora del servidor. Cero no retrasa
+   * nada porque tanto el buffer como el almacén se quedan con la mayor.
+   */
   updatedAt: number
 }
 

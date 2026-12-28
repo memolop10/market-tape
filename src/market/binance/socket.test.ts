@@ -139,7 +139,12 @@ describe('la reconexión del transporte', () => {
     const transport = createBinanceTransport()
     transport.start()
     ultimo().abrir()
-    transport.setSubscriptions({ allTickers: true, trades: ['BTCUSDT'], depth: [] })
+    transport.setSubscriptions({
+      allTickers: true,
+      trades: ['BTCUSDT'],
+      book: [],
+      depth: [],
+    })
     expect(ultimo().enviados).toHaveLength(1)
 
     ultimo().caer()

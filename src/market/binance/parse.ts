@@ -13,7 +13,11 @@
  */
 
 import type { QuotePatch, StreamEvent, Trade } from '@/market/types'
-import type { WireMiniTicker, WireTrade } from '@/market/binance/wire'
+import type {
+  WireBookTicker,
+  WireMiniTicker,
+  WireTrade,
+} from '@/market/binance/wire'
 
 /**
  * `Number()` y no `parseFloat()`: es más rápido y más estricto.
@@ -34,6 +38,24 @@ export const patchFromMiniTicker: PatchFromMiniTicker = (wire) => ({
   volume: Number(wire.v),
   quoteVolume: Number(wire.q),
   updatedAt: wire.E,
+})
+
+/**
+ * De lo alto del libro al parche.
+ *
+ * Solo toca `bid` y `ask`: el mejor precio de compra no es el último precio
+ * cruzado, y escribirlo en `last` sería inventar una operación que no ocurrió.
+ * Por eso tampoco mueve el parpadeo de la celda del precio.
+ *
+ * `updatedAt` va en cero porque el mensaje no trae hora. Ver `QuotePatch`.
+ */
+export type PatchFromBookTicker = (wire: WireBookTicker) => QuotePatch
+
+export const patchFromBookTicker: PatchFromBookTicker = (wire) => ({
+  symbol: wire.s,
+  bid: Number(wire.b),
+  ask: Number(wire.a),
+  updatedAt: 0,
 })
 
 /**
@@ -88,10 +110,26 @@ export const parseMessage: ParseMessage = (data) => {
 
   if (typeof message !== 'object' || message === null) return null
 
-  const event = message as { e?: string; result?: readonly string[] | null }
+  const event = message as {
+    e?: string
+    s?: string
+    b?: string
+    result?: readonly string[] | null
+  }
 
   if (event.e === 'trade') {
     return { type: 'trade', trade: tradeFromWire(message as WireTrade) }
+  }
+
+  // `@bookTicker` es el único stream que llega sin `e`. Se reconoce por la
+  // pareja símbolo + mejor compra, que es lo que lo distingue de la respuesta de
+  // control; mirar solo `s` bastaría hoy y se rompería el día que Binance añada
+  // otro stream mudo.
+  if (typeof event.s === 'string' && typeof event.b === 'string') {
+    return {
+      type: 'quotes',
+      patches: [patchFromBookTicker(message as WireBookTicker)],
+    }
   }
 
   // Respuesta a `SUBSCRIBE`: `result` es `null` cuando salió bien y un array
@@ -103,9 +141,9 @@ export const parseMessage: ParseMessage = (data) => {
     }
   }
 
-  // `depthUpdate` cae aquí hasta la fase 5. Ojo con la fase 4: si el caudal de
-  // mil mensajes por segundo se arma con `@depth@100ms` y este parseo los tira
-  // en la primera comparación, la medición estaría contando mensajes que el
-  // proyecto no procesa, y eso no sería una demostración sino un truco.
+  // `depthUpdate` cae aquí hasta la fase 5, y ahora puede hacerlo sin estropear
+  // nada: el caudal de la fase 4 se arma con `@bookTicker`, que sí se procesa
+  // entero. Medirlo con mensajes que el proyecto tira habría sido un truco, no
+  // una demostración, y por eso se cambió de palanca en vez de contar más alto.
   return null
 }

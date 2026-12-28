@@ -16,16 +16,21 @@
  */
 
 import { usePriceDirection, useQuoteField } from '@/hooks/useQuoteField'
-import { formatPercent, formatPrice, formatVolume } from '@/lib/format'
+import {
+  formatPercent,
+  formatPrice,
+  formatSpread,
+  formatVolume,
+} from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { SymbolId } from '@/market/types'
 
 /**
  * Qué campo pinta la celda.
  *
- * `changePercent` no existe en `Quote`: es derivado. Se declara aquí como un
- * campo más para que la celda no tenga que saber cuáles se guardan y cuáles se
- * calculan.
+ * `changePercent` y `spread` no existen en `Quote`: son derivados. Se declaran
+ * aquí como un campo más para que la celda no tenga que saber cuáles se guardan
+ * y cuáles se calculan.
  */
 export type QuoteField =
   | 'last'
@@ -34,6 +39,8 @@ export type QuoteField =
   | 'low'
   | 'volume'
   | 'quoteVolume'
+  /** También derivado, de `bid` y `ask`. Ver `spreadBps`. */
+  | 'spread'
 
 export type QuoteCellProps = {
   symbol: SymbolId
@@ -44,6 +51,7 @@ export type QuoteCellProps = {
 
 function format(value: number, field: QuoteField): string {
   if (field === 'changePercent') return formatPercent(value)
+  if (field === 'spread') return formatSpread(value)
   if (field === 'volume' || field === 'quoteVolume') return formatVolume(value)
   return formatPrice(value)
 }

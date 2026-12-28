@@ -47,6 +47,25 @@ export type WireTrade = {
   M: boolean
 }
 
+/**
+ * Mensaje de `<símbolo>@bookTicker`: lo alto del libro.
+ *
+ * **No trae `e` ni `E`.** Se reconoce por tener símbolo y precio de compra, que
+ * es la única forma porque Binance no le pone nombre de evento. Tampoco trae
+ * hora: la del parche va en cero a propósito.
+ */
+export type WireBookTicker = {
+  /** Identificador de actualización del libro. No se usa; está para no mentir. */
+  u: number
+  s: string
+  /** Mejor compra y su cantidad. */
+  b: string
+  B: string
+  /** Mejor venta y su cantidad. */
+  a: string
+  A: string
+}
+
 /** Respuesta a `SUBSCRIBE`, `UNSUBSCRIBE` o `LIST_SUBSCRIPTIONS`. */
 export type WireControlResponse = {
   result: null | readonly string[]
@@ -63,6 +82,7 @@ export type WireControlResponse = {
 export type WireMessage =
   | readonly WireMiniTicker[]
   | WireTrade
+  | WireBookTicker
   | WireControlResponse
 
 /** Petición de suscripción. Un solo mensaje puede traer cientos de streams. */

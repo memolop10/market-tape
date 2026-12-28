@@ -18,7 +18,7 @@ export type Column = {
   field?: QuoteField
   /** Solo el precio parpadea: con todo parpadeando no se mira nada. */
   flash?: boolean
-  /** Máximo y mínimo se van en pantallas estrechas; el precio nunca. */
+  /** Máximo, mínimo y spread se van en pantallas estrechas; el precio nunca. */
   hideOnSmall?: boolean
   /** Máximo y mínimo no ordenan: nadie busca «el par con el máximo más alto». */
   sortable: boolean
@@ -47,6 +47,16 @@ export const COLUMNS: readonly Column[] = [
     label: 'Mínimo',
     align: 'right',
     field: 'low',
+    hideOnSmall: true,
+    sortable: false,
+  },
+  {
+    // Lo que llega por `@bookTicker`, que es la palanca del caudal: sin algo que
+    // pintar, mil mensajes por segundo serían mil mensajes tirados.
+    key: 'last',
+    label: 'Spread',
+    align: 'right',
+    field: 'spread',
     hideOnSmall: true,
     sortable: false,
   },

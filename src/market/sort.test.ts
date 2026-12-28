@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildIndex, changePercent } from '@/market/sort'
+import { buildIndex, changePercent, spreadBps } from '@/market/sort'
 import type { Filter, Quote, Sort, SymbolId } from '@/market/types'
 
 function quote(symbol: string, fields: Partial<Quote> = {}): Quote {
@@ -11,6 +11,8 @@ function quote(symbol: string, fields: Partial<Quote> = {}): Quote {
     low: 90,
     volume: 1_000,
     quoteVolume: 1_000,
+    bid: 99.9,
+    ask: 100.1,
     previous: 100,
     updatedAt: 1_000,
     ...fields,
@@ -179,5 +181,26 @@ describe('buildIndex', () => {
       expect(next).not.toBe(previous)
       expect(next).toEqual(['BUSDT', 'AUSDT'])
     })
+  })
+})
+
+describe('spreadBps', () => {
+  it('da los puntos básicos entre la mejor compra y la mejor venta', () => {
+    // Un par líquido: un centavo sobre 48.577 son dos décimas de punto básico.
+    expect(spreadBps(quote('BTCUSDT', { bid: 48577.09, ask: 48577.1 }))).toBeCloseTo(0.002, 3)
+    // Y uno que no lo es: 1 % de diferencia son 100 pb.
+    expect(spreadBps(quote('XUSDT', { bid: 99, ask: 100 }))).toBeCloseTo(100, 6)
+  })
+
+  // Cero no es un spread estrecho: es que no hay libro. Devolverlo como 0
+  // pondría a los pares sin libro como los más líquidos de la tabla.
+  it('devuelve NaN cuando no hay libro', () => {
+    expect(spreadBps(quote('XUSDT', { bid: 0, ask: 0 }))).toBeNaN()
+    expect(spreadBps(quote('XUSDT', { bid: 0, ask: 100 }))).toBeNaN()
+  })
+
+  // Pasa de verdad en los pares dormidos: el libro cruzado se ve un instante.
+  it('devuelve NaN si el libro llega cruzado', () => {
+    expect(spreadBps(quote('XUSDT', { bid: 101, ask: 100 }))).toBeNaN()
   })
 })

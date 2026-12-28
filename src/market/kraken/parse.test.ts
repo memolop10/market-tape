@@ -81,6 +81,9 @@ describe('parseKrakenMessage', () => {
       volume: 36958.61168157,
       // Ni el volumen en dólares: se deduce del precio medio ponderado.
       quoteVolume: 36958.61168157 * 1582.37,
+      // El libro viene en el mismo ticker: Kraken no obliga a otro stream.
+      bid: 1528.26,
+      ask: 1528.38,
       previous: 1528.48,
       updatedAt: Date.parse('2026-12-28T07:56:28.064013Z'),
     })

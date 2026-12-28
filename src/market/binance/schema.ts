@@ -13,8 +13,9 @@ import { z } from 'zod'
 /**
  * Solo los campos que se usan.
  *
- * Binance manda veinte más —`bidPrice`, `firstId`, `count`…— y `z.object` los
- * descarta. Declararlos obligaría a mantener un esquema que a nadie le importa.
+ * Binance manda quince más —`firstId`, `count`, `weightedAvgPrice`…— y
+ * `z.object` los descarta. Declararlos obligaría a mantener un esquema que a
+ * nadie le importa.
  */
 export const ticker24hSchema = z.object({
   symbol: z.string(),
@@ -24,6 +25,9 @@ export const ticker24hSchema = z.object({
   lowPrice: z.string(),
   volume: z.string(),
   quoteVolume: z.string(),
+  /** Lo alto del libro en el momento de la foto, antes de que llegue el stream. */
+  bidPrice: z.string(),
+  askPrice: z.string(),
   /** Cierre de la ventana de 24 h: la hora más reciente que trae la foto. */
   closeTime: z.number(),
 })

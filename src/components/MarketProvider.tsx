@@ -17,7 +17,7 @@ import { fetchSnapshot } from '@/market/binance/snapshot'
 import { QUOTE_ASSET as KRAKEN_QUOTE_ASSET } from '@/market/kraken/endpoints'
 import { createKrakenTransport } from '@/market/kraken/socket'
 import { createFeed, type Feed } from '@/market/feed'
-import { readRenderMode } from '@/config'
+import { readRenderMode, readStreamCount } from '@/config'
 import { MarketContext } from '@/components/marketContext'
 
 export type MarketProviderProps = {
@@ -56,6 +56,8 @@ export function MarketProvider({ children, feed }: MarketProviderProps) {
         // componente vuelve a mirar la URL.
         applyMode:
           readRenderMode(window.location.search) === 'full' ? 'immediate' : 'buffered',
+        // La perilla del caudal, también de la URL y también leída una sola vez.
+        warmStreams: readStreamCount(window.location.search),
       }),
   )
 

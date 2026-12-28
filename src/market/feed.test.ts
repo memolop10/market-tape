@@ -22,6 +22,8 @@ function quote(symbol: string, fields: Partial<Quote> = {}): Quote {
     low: 90,
     volume: 1_000,
     quoteVolume: 1_000,
+    bid: 99.9,
+    ask: 100.1,
     previous: 100,
     updatedAt: 1_000,
     ...fields,
@@ -224,6 +226,9 @@ describe('createFeed con respaldo', () => {
     await arranque
 
     expect(binance.subscriptions?.trades).toEqual(['AUSDT', 'BUSDT'])
+    // Y el libro de esos mismos pares, que es de donde sale el caudal: 200
+    // `@bookTicker` son 944 mensajes por segundo medidos.
+    expect(binance.subscriptions?.book).toEqual(['AUSDT', 'BUSDT'])
   })
 
   describe('cuando la fuente se cae y vuelve', () => {

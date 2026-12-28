@@ -13,6 +13,8 @@ function quote(symbol: string, fields: Partial<Quote> = {}): Quote {
     low: 90,
     volume: 1_000,
     quoteVolume: 1_000,
+    bid: 99.9,
+    ask: 100.1,
     previous: 100,
     updatedAt: 1_000,
     ...fields,
@@ -361,6 +363,44 @@ describe('createQuoteStore', () => {
       store.applyUpdates(updates([{ symbol: 'BTCUSDT', last: 999, updatedAt: 2_000 }]))
 
       expect(listener).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  // `@bookTicker` manda unas mil veces por segundo y **sin hora**. Es el parche
+  // más frecuente del proyecto y el único que podía estropear la frescura.
+  describe('los parches del libro', () => {
+    it('actualizan compra y venta sin tocar el último precio', () => {
+      const store = createQuoteStore()
+      store.hydrate([quote('BTCUSDT', { last: 100, bid: 99.9, ask: 100.1 })])
+
+      store.applyUpdates(updates([{ symbol: 'BTCUSDT', bid: 99.95, ask: 100.05, updatedAt: 0 }]))
+
+      const q = store.getQuote('BTCUSDT')
+      expect(q?.bid).toBe(99.95)
+      expect(q?.ask).toBe(100.05)
+      expect(q?.last).toBe(100)
+    })
+
+    // Sin esto, el reloj de la cotización se iría a cero mil veces por segundo y
+    // el resync siguiente pisaría con la foto precios que eran más nuevos.
+    it('no hacen retroceder la hora de la cotización', () => {
+      const store = createQuoteStore()
+      store.hydrate([quote('BTCUSDT', { updatedAt: 5_000 })])
+
+      store.applyUpdates(updates([{ symbol: 'BTCUSDT', bid: 1, ask: 2, updatedAt: 0 }]))
+
+      expect(store.getQuote('BTCUSDT')?.updatedAt).toBe(5_000)
+    })
+
+    // El parpadeo es del precio cruzado. Si el libro lo moviera, la tabla
+    // parpadearía mil veces por segundo sin que nadie hubiera operado.
+    it('no mueven el precio anterior, que es lo que hace parpadear', () => {
+      const store = createQuoteStore()
+      store.hydrate([quote('BTCUSDT', { last: 100, previous: 100 })])
+
+      store.applyUpdates(updates([{ symbol: 'BTCUSDT', bid: 101, ask: 102, updatedAt: 0 }]))
+
+      expect(store.getQuote('BTCUSDT')?.previous).toBe(100)
     })
   })
 

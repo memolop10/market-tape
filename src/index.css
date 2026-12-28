@@ -86,7 +86,7 @@ body {
   .tape-row {
     grid-template-columns:
       minmax(6rem, 1.3fr) minmax(5rem, 1fr) 6rem
-      minmax(5rem, 1fr) minmax(5rem, 1fr) minmax(5rem, 0.9fr);
+      minmax(5rem, 1fr) minmax(5rem, 1fr) 5rem minmax(5rem, 0.9fr);
   }
 }
 

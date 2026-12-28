@@ -13,10 +13,13 @@ contra USDT con scroll fluido, filtro instantáneo, orden por columna y teclado;
 si Binance no responde —está bloqueado en EE. UU. y la conexión sale del
 navegador del visitante— el feed cae solo a Kraken y enseña sus 622 pares contra
 USD; y si la conexión se corta, reconecta con espera creciente y pide la foto
-otra vez al volver. El sitio ya está conectado en Netlify: cada push a
-`main` se publica solo. De la fase 4 ya está el botón de pausa; falta la
-comparación en vivo contra `?render=full` y las cifras del navegador —INP y
-CLS—. Después, la ficha de la fase 5 y el portafolio de la 6.
+otra vez al volver. El sitio está publicado en
+[market-tape-bit.netlify.app](https://market-tape-bit.netlify.app/) y cada push
+a `main` lo republica solo. De la fase 4 ya está el botón de pausa; falta la
+comparación en vivo contra `?render=full`, con el caudal de verdad: 200
+pares de `@trade` + `@bookTicker` dan **1.440 mensajes por segundo de mediana**
+y el tablero gasta 1,1 ms en su peor cuadro, mientras el modo ingenuo deja de
+responder. Quedan la ficha de la fase 5 y el portafolio de la 6.
 
 ## Órdenes
 
@@ -71,7 +74,7 @@ usar rompe tipos y lint a la vez.
 | --- | --- |
 | `market/types.ts` | El dominio: `Quote`, `QuotePatch`, `Trade`, `ConnectionState`, `Sort`, `Filter` |
 | `market/binance/wire.ts` | Lo que llega por el cable, con las claves de una letra. No sale de `binance/` |
-| `market/binance/endpoints.ts` | URLs, nombres de stream y los topes de Binance. **Implementado** |
+| `market/binance/endpoints.ts` | URLs, nombres de stream —`@bookTicker` incluido— y los topes. **Implementado** |
 | `market/binance/schema.ts` | El Zod de la foto REST, único sitio que valida. **Implementado** |
 | `market/binance/snapshot.ts` | La foto y el resync: de texto validado a `Quote[]`. **Implementado** |
 | `market/binance/parse.ts` | El parseo del camino caliente, a mano y sin validar. **Implementado** |
@@ -88,8 +91,8 @@ usar rompe tipos y lint a la vez.
 | `market/sort.ts` | El índice filtrado y ordenado, recalculado dentro del vaciado. **Implementado** |
 | `market/feed.ts` | El cableado y los dos interruptores: `?render=full` y la pausa. **Implementado** |
 | `lib/virtual.ts` | La ventana visible: una división y un `translateY`. **Implementado** |
-| `lib/format.ts` | Precios, porcentajes y volúmenes, con los `Intl` cacheados. **Implementado** |
-| `config.ts` | Las perillas con su porqué, y `readRenderMode` para `?render=full`. **Implementado** |
+| `lib/format.ts` | Precios, porcentajes, volúmenes y el spread en puntos básicos, con los `Intl` cacheados. **Implementado** |
+| `config.ts` | Las perillas con su porqué, `readRenderMode` para `?render=full` y `readStreamCount` para `?streams=N`. **Implementado** |
 | `metrics/frameMeter.ts` | El cronómetro del vaciado: ventana de un segundo, peor cuadro y mediana. **Implementado** |
 | `metrics/vitals.ts` | INP, CLS y LCP del navegador. **Implementado** |
 
@@ -226,6 +229,19 @@ fase todavía no ha tomado.
   ninguna**, ni nombrar una sola fuente cuando fallaron las dos. Son dos
   mentiras pequeñas y las dos aparecieron al probar con la red caída, no
   leyendo el código.
+- **El agregado `!bookTicker` está muerto; el individual no.** Son dos streams
+  distintos con el mismo nombre dentro: `!bookTicker` acepta la suscripción y no
+  entrega nada, como `!ticker@arr`, pero `<símbolo>@bookTicker` entrega 944
+  mensajes por segundo con 200 pares —medido— y es la palanca del caudal del
+  proyecto. Dar el individual por muerto junto al agregado habría dejado la
+  fase 4 sin caudal que enseñar.
+- **El parche del libro llega sin hora, y eso toca al almacén.** `@bookTicker` no
+  manda `E`, así que su `updatedAt` va en **cero**: poner la hora de llegada
+  ataría el reloj de la cotización al del navegador, que puede ir por delante del
+  de Binance y haría que el almacén descartara precios buenos. Por eso el almacén
+  se queda con la **mayor** de las dos horas en vez de con la del parche; sin eso
+  el reloj retrocedería mil veces por segundo y el resync pisaría datos nuevos
+  con la foto.
 - **El «antes» de `?render=full` tiene que apagar las dos decisiones, no una.**
   Durante mucho tiempo el flag solo cambiaba *cuándo* se vacía el buffer, y
   medido en el navegador los dos modos daban lo mismo —24 ms de peor

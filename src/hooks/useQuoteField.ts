@@ -20,7 +20,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { useMarketStore } from '@/hooks/useMarketStore'
-import { changePercent } from '@/market/sort'
+import { changePercent, spreadBps } from '@/market/sort'
 import type { QuoteField } from '@/components/QuoteCell'
 import type { SymbolId } from '@/market/types'
 
@@ -38,9 +38,11 @@ export function useQuoteField(
   const getSnapshot = useCallback(() => {
     const quote = store.getQuote(symbol)
     if (!quote) return undefined
-    // La variación no se guarda: se deriva. Sale aquí, en una celda, y no en el
-    // camino caliente.
-    return field === 'changePercent' ? changePercent(quote) : quote[field]
+    // Ni la variación ni el spread se guardan: se derivan. Salen aquí, en una
+    // celda, y no en el camino caliente.
+    if (field === 'changePercent') return changePercent(quote)
+    if (field === 'spread') return spreadBps(quote)
+    return quote[field]
   }, [store, symbol, field])
 
   return useSyncExternalStore(subscribe, getSnapshot)

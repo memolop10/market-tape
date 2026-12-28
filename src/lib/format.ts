@@ -52,6 +52,23 @@ export function formatPercent(percent: number): string {
   return `${sign}${formatter(2).format(percent)} %`
 }
 
+/**
+ * El spread, en puntos básicos.
+ *
+ * En porcentaje no se ve: el de BTCUSDT es 0,0002 %, y una columna llena de
+ * «0,00 %» no dice nada. En puntos básicos —centésimas de punto porcentual— el
+ * mismo dato son 2 pb, y la diferencia entre un par líquido y uno que no lo es
+ * se lee de un vistazo, que es justo para lo que sirve mirar el spread.
+ *
+ * Devuelve el guion cuando no hay libro: cero no es un spread estrecho, es la
+ * ausencia de libro, y pintarlo como 0 pb diría que ese par es el más líquido
+ * de la tabla.
+ */
+export function formatSpread(bps: number): string {
+  if (!Number.isFinite(bps)) return '—'
+  return `${formatter(bps >= 100 ? 0 : 1).format(bps)} pb`
+}
+
 const compact = new Intl.NumberFormat(LOCALE, {
   notation: 'compact',
   maximumFractionDigits: 1,

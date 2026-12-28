@@ -32,6 +32,24 @@ export type ChangePercent = (quote: Quote) => number
 export const changePercent: ChangePercent = (quote) =>
   quote.open === 0 ? 0 : ((quote.last - quote.open) / quote.open) * 100
 
+/**
+ * El spread, en puntos básicos.
+ *
+ * Derivado como la variación, y por el mismo motivo: guardarlo obligaría a
+ * recalcularlo en cada parche del libro para que no se desincronice, y son unas
+ * mil llegadas por segundo.
+ *
+ * `NaN` cuando no hay libro —un par sin él trae ceros— porque cero no es un
+ * spread estrecho, es la ausencia de dato, y colocaría ese par como el más
+ * líquido de la tabla.
+ */
+export type SpreadBps = (quote: Quote) => number
+
+export const spreadBps: SpreadBps = (quote) =>
+  quote.bid > 0 && quote.ask > 0 && quote.ask >= quote.bid
+    ? ((quote.ask - quote.bid) / quote.ask) * 10_000
+    : Number.NaN
+
 export type BuildIndex = (args: {
   quotes: ReadonlyMap<SymbolId, Quote>
   sort: Sort
